@@ -1,0 +1,25 @@
+# The workspace this application builds in.
+#
+# Zephyr is pinned by commit, with the release that commit is beside it, so a
+# tag that moved could not move the workspace. Zephyr's own manifest pins every
+# module by commit, and the allowlist takes only the modules this application
+# builds against.
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966 # v4.5.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_stm32
+          - mbedtls
+          - tf-psa-crypto
+
+  self:
+    path: solid-syslog-example-zephyr

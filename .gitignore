@@ -1,0 +1,4 @@
+# west build's default output, wherever it is run from.
+build/
+# twister's output.
+twister-out*/
