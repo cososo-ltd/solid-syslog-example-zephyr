@@ -74,9 +74,13 @@ class Collector:
                 self._serving.append((listener, thread))
 
     def stop(self):
-        """Close every listener and every connection. Once it returns, nothing
-        more is received. Safe on a Collector that was never started. A
-        stopped Collector is finished with: make another to listen again."""
+        """Close every listener and every connection, and wait for the
+        handlers that are running to finish. Nothing more is received once it
+        returns, with one exception: it waits no longer than
+        SECONDS_TO_WAIT_FOR_HANDLERS, so an on_message callback still running
+        after that is left to finish by itself. Safe on a Collector that was
+        never started. A stopped Collector is finished with: make another to
+        listen again."""
         # shutdown() waits for serve_forever() to finish, and would wait for
         # ever on a listener that start() never served.
         for listener, thread in self._serving:
@@ -265,10 +269,11 @@ def main():
     if arguments.client_ca is not None and arguments.tls_certificate is None:
         parser.error("--client-ca needs --tls-certificate and --tls-key")
 
-    # A message can hold a character the output cannot encode: RFC 5424 starts
-    # a message's text with a byte order mark, and output sent to a file or a
-    # pipe on Windows is in a code page that has none. Print such a character
-    # as an escape, where the default is to raise.
+    # A message can hold a character the output cannot encode. RFC 5424
+    # section 6.4 starts a message's text with a byte order mark where that
+    # text is UTF-8, and output sent to a file or a pipe on Windows is in a
+    # code page that has none. Print such a character as an escape, where the
+    # default is to raise.
     sys.stdout.reconfigure(errors="backslashreplace")
     collector = Collector(
         arguments.bind,
