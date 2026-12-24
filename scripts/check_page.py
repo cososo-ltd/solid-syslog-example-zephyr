@@ -1,0 +1,138 @@
+"""Check a running device from the PC: fetch its page and try its login.
+
+It checks the device's certificate against the example's authority, as a
+browser given certificates/ca.pem would, and then that:
+
+  - the page names the device and offers the login form
+  - a wrong password is refused
+  - the right password is answered with a session cookie
+  - the page fetched with that cookie says the browser is signed in
+  - the page fetched with a cookie the device did not sign offers the form
+
+Under QEMU the device's page is at https://localhost:8443/, which is this
+script's default. For a board, give its address and the name its certificate
+is for:
+
+    python check_page.py
+    python check_page.py --address 192.0.2.10 --port 443
+
+--keep-session writes the session cookie to a file, and --with-session checks
+only that the page fetched with the cookie in that file is signed in, which
+is how to see that a session outlasts a restart of the device.
+"""
+
+import argparse
+import http.client
+import pathlib
+import socket
+import ssl
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+AUTHORITY = HERE.parent / "certificates" / "ca.pem"
+# CONFIG_NET_HOSTNAME in app/prj.conf, which the device's certificate is for.
+DEVICE_NAME = "zephyr-example"
+# The example's one user, from app/src/login.c.
+USER = "admin"
+PASSWORD = "example-only"
+UNSIGNED_SESSION = "session=7fffffff." + "0" * 64
+SECONDS_TO_WAIT = 20
+
+
+class Device:
+    """The device's HTTPS server, reached at an address and checked by name."""
+
+    def __init__(self, address, port, name, authority):
+        self._address = address
+        self._port = port
+        self._name = name
+        self._context = ssl.create_default_context(cafile=authority)
+
+    def get(self, cookie=None):
+        return self._request("GET", "/", None, cookie)
+
+    def post_login(self, user, password):
+        return self._request("POST", "/login", f"user={user}&password={password}", None)
+
+    def _request(self, method, path, body, cookie):
+        headers = {"Host": self._name}
+        if cookie:
+            headers["Cookie"] = cookie
+        if body:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        connection = _ConnectionByName(self._address, self._port, self._name, self._context)
+        try:
+            connection.request(method, path, body, headers)
+            response = connection.getresponse()
+            return response.status, response.getheader("Set-Cookie"), response.read().decode("utf-8")
+        finally:
+            connection.close()
+
+
+class _ConnectionByName(http.client.HTTPSConnection):
+    """Connects to an address and checks the certificate for a name, since a
+    device on a desk has no entry in DNS."""
+
+    def __init__(self, address, port, name, context):
+        super().__init__(address, port, timeout=SECONDS_TO_WAIT, context=context)
+        self._name = name
+        self._tls = context
+
+    def connect(self):
+        plain = socket.create_connection((self.host, self.port), self.timeout)
+        self.sock = self._tls.wrap_socket(plain, server_hostname=self._name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Fetch a running device's page and try its login.")
+    parser.add_argument("--address", default="127.0.0.1", help="where the device is (default: %(default)s)")
+    parser.add_argument("--port", type=int, default=8443, help="the port its page is on (default: %(default)s)")
+    parser.add_argument("--name", default=DEVICE_NAME, help="the name its certificate is for (default: %(default)s)")
+    parser.add_argument("--ca", default=AUTHORITY, help="the authority's certificate (default: %(default)s)")
+    parser.add_argument("--keep-session", metavar="FILE", help="write the session cookie to FILE")
+    parser.add_argument("--with-session", metavar="FILE", help="check only that the cookie in FILE is still signed in")
+    arguments = parser.parse_args()
+
+    device = Device(arguments.address, arguments.port, arguments.name, arguments.ca)
+    if arguments.with_session:
+        cookie = pathlib.Path(arguments.with_session).read_text(encoding="ascii").strip()
+        checks = _checks_of_a_kept_session(device, cookie)
+    else:
+        checks, cookie = _checks_of_the_login(device, arguments.name)
+        if arguments.keep_session and cookie:
+            pathlib.Path(arguments.keep_session).write_text(cookie + "\n", encoding="ascii")
+
+    for passed, what in checks:
+        print(f"{'PASS' if passed else 'FAIL'}  {what}")
+    return 0 if all(passed for passed, _ in checks) else 1
+
+
+def _checks_of_the_login(device, name):
+    status, _, page = device.get()
+    checks = [
+        (status == 200 and name in page, "the page names the device"),
+        ("<form" in page, "the page offers the login form"),
+    ]
+
+    status, cookie, _ = device.post_login(USER, "not-the-password")
+    checks.append((status == 401 and cookie is None, "a wrong password is refused"))
+
+    status, cookie, _ = device.post_login(USER, PASSWORD)
+    session = cookie.split(";")[0] if cookie else None
+    checks.append((status == 303 and session is not None, "the right password is answered with a session cookie"))
+
+    _, _, page = device.get(session)
+    checks.append((session is not None and "Signed in" in page, "the page fetched with the cookie is signed in"))
+
+    _, _, page = device.get(UNSIGNED_SESSION)
+    checks.append(("<form" in page, "a cookie the device did not sign is not a session"))
+    return checks, session
+
+
+def _checks_of_a_kept_session(device, cookie):
+    _, _, page = device.get(cookie)
+    return [("Signed in" in page, "the page fetched with the kept cookie is signed in")]
+
+
+if __name__ == "__main__":
+    sys.exit(main())
