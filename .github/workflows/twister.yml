@@ -82,11 +82,14 @@ jobs:
       # Twister reads the console and fetches nothing. This builds the
       # application as the README does, runs it under QEMU, and from the
       # runner fetches its page and tries its login, before and after a
-      # restart of the device.
+      # restart of the device. One thing differs from the README's build: the
+      # device asks the runner for the time, which the check answers, and not
+      # a server on the internet that a runner may not reach.
       - name: Fetch the page from the application under QEMU
         shell: bash
         run: |
-          west build -b mps2/an385 -d build solid-syslog-example-zephyr/app
+          west build -b mps2/an385 -d build solid-syslog-example-zephyr/app -- \
+            -DCONFIG_NET_CONFIG_SNTP_INIT_SERVER=\"10.0.2.2:12300\"
           python solid-syslog-example-zephyr/scripts/check_under_qemu.py build
 
       - name: Keep twister's report
