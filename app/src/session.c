@@ -1,9 +1,13 @@
-/* A login's session. The token is the time the session ends and an
- * HMAC-SHA256 over it, so the device keeps no list of sessions: it believes a
- * token it can check. The key is one the device makes for itself, which PSA
- * Crypto holds and keeps across a restart, so a session outlasts one too. The
- * key is never in the source or the build, and the application never reads
- * it. */
+/* A login's session. The token says when the session ends and carries an
+ * HMAC-SHA256 over that, so the device keeps no list of sessions: it believes
+ * a token it can check. The key is one the device makes for itself, which PSA
+ * Crypto holds and keeps across a restart. It is never in the source or the
+ * build, and the application never reads it.
+ *
+ * A device that knows the time of day ends a session by it, and such a
+ * session outlasts a restart, since the key does. A device that does not yet
+ * know the time ends the session by how long it has been up, and that session
+ * belongs to the start it was made in, which the token names. */
 #include "session.h"
 
 #include <stdint.h>
@@ -11,9 +15,11 @@
 #include <string.h>
 
 #include <psa/crypto.h>
+#include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "boot_count.h"
 #include "wall_clock.h"
 
 /* The first of the range of key ids Zephyr leaves to an application. */
@@ -22,16 +28,26 @@
 #define SESSION_ALGORITHM PSA_ALG_HMAC(PSA_ALG_SHA_256)
 #define SESSION_SECONDS (15 * 60)
 
-#define END_DIGITS 8
+/* What is signed: which clock the session ends by, when it ends, and the
+ * start it was made in. */
+#define ENDS_BY_TIME_OF_DAY 't'
+#define ENDS_BY_UPTIME 'u'
+#define FIELD_DIGITS 8
+#define END_AT 1
+#define START_AT (END_AT + FIELD_DIGITS)
+#define CLAIM_LENGTH (START_AT + FIELD_DIGITS)
+#define MAC_AT (CLAIM_LENGTH + 1)
 #define MAC_BYTES 32
 #define MAC_DIGITS (2 * MAC_BYTES)
 #define SEPARATOR '.'
 
 static bool key_is_held(void);
 static void make_key(void);
+static void write_claim(char* token, size_t size);
 static bool has_token_shape(const char* text);
 static bool is_signed_by_this_device(const char* text);
 static bool has_ended(const char* text);
+static uint32_t read_digits(const char* digits);
 
 void session_start(void)
 {
@@ -91,10 +107,10 @@ bool session_issue(char* token, size_t size)
 
     if (size >= SESSION_TOKEN_SIZE)
     {
-        snprintk(token, size, "%08x%c", (unsigned int)(wall_clock_seconds() + SESSION_SECONDS), SEPARATOR);
-        issued = psa_mac_compute(SESSION_KEY_ID, SESSION_ALGORITHM, (const uint8_t*) token, END_DIGITS, mac,
+        write_claim(token, size);
+        issued = psa_mac_compute(SESSION_KEY_ID, SESSION_ALGORITHM, (const uint8_t*) token, CLAIM_LENGTH, mac,
                                  sizeof(mac), &mac_length) == PSA_SUCCESS;
-        (void)bin2hex(mac, mac_length, &token[END_DIGITS + 1], size - (END_DIGITS + 1));
+        (void)bin2hex(mac, mac_length, &token[MAC_AT], size - MAC_AT);
     }
 
     if (!issued && (size > 0))
@@ -104,6 +120,15 @@ bool session_issue(char* token, size_t size)
     return issued;
 }
 
+static void write_claim(char* token, size_t size)
+{
+    bool knows_the_time = wall_clock_is_set();
+    int64_t now = knows_the_time ? wall_clock_seconds() : (int64_t)k_uptime_seconds();
+
+    snprintk(token, size, "%c%08x%08x%c", knows_the_time ? ENDS_BY_TIME_OF_DAY : ENDS_BY_UPTIME,
+             (unsigned int)(now + SESSION_SECONDS), (unsigned int)boot_count(), SEPARATOR);
+}
+
 bool session_is_valid(const char* text)
 {
     return has_token_shape(text) && is_signed_by_this_device(text) && !has_ended(text);
@@ -111,7 +136,7 @@ bool session_is_valid(const char* text)
 
 static bool has_token_shape(const char* text)
 {
-    return (strnlen(text, SESSION_TOKEN_SIZE) >= (SESSION_TOKEN_SIZE - 1)) && (text[END_DIGITS] == SEPARATOR);
+    return (strnlen(text, SESSION_TOKEN_SIZE) >= (SESSION_TOKEN_SIZE - 1)) && (text[CLAIM_LENGTH] == SEPARATOR);
 }
 
 static bool is_signed_by_this_device(const char* text)
@@ -119,20 +144,42 @@ static bool is_signed_by_this_device(const char* text)
     uint8_t mac[MAC_BYTES];
     bool is_signed = false;
 
-    if (hex2bin(&text[END_DIGITS + 1], MAC_DIGITS, mac, sizeof(mac)) == sizeof(mac))
+    if (hex2bin(&text[MAC_AT], MAC_DIGITS, mac, sizeof(mac)) == sizeof(mac))
     {
-        is_signed = psa_mac_verify(SESSION_KEY_ID, SESSION_ALGORITHM, (const uint8_t*) text, END_DIGITS, mac,
+        is_signed = psa_mac_verify(SESSION_KEY_ID, SESSION_ALGORITHM, (const uint8_t*) text, CLAIM_LENGTH, mac,
                                    sizeof(mac)) == PSA_SUCCESS;
     }
     return is_signed;
 }
 
-/* Read only once the signature has been checked, so the digits are the
- * device's own. */
+/* Read only once the signature has been checked, so the claim is the
+ * device's own. A session that ends by the time of day cannot be judged by a
+ * device that does not know it, and is taken as ended until it does. One that
+ * ends by uptime ended with the start it was made in. */
 static bool has_ended(const char* text)
 {
-    char digits[END_DIGITS + 1] = {0};
+    int64_t end = (int64_t)read_digits(&text[END_AT]);
+    bool ended = true;
 
-    memcpy(digits, text, END_DIGITS);
-    return (int64_t)strtoul(digits, NULL, 16) <= wall_clock_seconds();
+    if (text[0] == ENDS_BY_TIME_OF_DAY)
+    {
+        ended = !wall_clock_is_set() || (end <= wall_clock_seconds());
+    }
+    else if ((text[0] == ENDS_BY_UPTIME) && (read_digits(&text[START_AT]) == boot_count()))
+    {
+        ended = end <= (int64_t)k_uptime_seconds();
+    }
+    else
+    {
+        /* A session of another start. */
+    }
+    return ended;
+}
+
+static uint32_t read_digits(const char* digits)
+{
+    char text[FIELD_DIGITS + 1] = {0};
+
+    memcpy(text, digits, FIELD_DIGITS);
+    return (uint32_t)strtoul(text, NULL, 16);
 }
