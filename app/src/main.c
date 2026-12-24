@@ -6,6 +6,8 @@
 #include "SolidSyslog.h"
 #include "SolidSyslogZephyrLogger.h"
 
+#include "credentials.h"
+
 int main(void)
 {
     char text[80];
@@ -15,6 +17,12 @@ int main(void)
         .MessageId = "UPTIME",
         .Msg = text,
     };
+
+    /* At a posture over TLS, what the logger will trust a collector by. */
+    if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS))
+    {
+        credentials_register();
+    }
 
     /* The logger was created before main(), as Kconfig says. It holds what is
      * logged until it is told where the collector is. */
