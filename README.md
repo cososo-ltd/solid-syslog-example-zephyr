@@ -73,7 +73,7 @@ The console shows the device start:
 *** Booting Zephyr OS build v4.5.1 ***
 started on mps2/an385: start 1, reset cause: not known
 made the session key
-serving https on port 443
+https server started on port 443
 ```
 
 QEMU passes port 8443 of the PC to the device, so the page is at
@@ -122,7 +122,7 @@ on the path. The console is the ST-LINK's serial port, at 115200 baud:
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
 started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
-serving https on port 443
+https server started on port 443
 ```
 
 The page is on port 443 of the board's address:

@@ -2,12 +2,12 @@ sample:
   name: Example device
 common:
   # Twister reads the console, and nothing fetches the page. The scenario
-  # passes when the image starts and its server is listening.
+  # passes when the image starts and says it has started its server.
   harness: console
   harness_config:
     type: one_line
     regex:
-      - "serving https on port (.*)"
+      - "https server started on port (.*)"
 tests:
   # Twister builds it for both boards and runs it where it has a simulator,
   # which is mps2/an385. Its build takes the device's certificate and private

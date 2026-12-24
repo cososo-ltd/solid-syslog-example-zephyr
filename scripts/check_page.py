@@ -19,6 +19,9 @@ is for:
 --keep-session writes the session cookie to a file, and --with-session checks
 only that the page fetched with the cookie in that file is signed in, which
 is how to see that a session outlasts a restart of the device.
+
+--wait gives a device that has only just started some seconds to begin
+answering before the checks are made.
 """
 
 import argparse
@@ -27,6 +30,7 @@ import pathlib
 import socket
 import ssl
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 AUTHORITY = HERE.parent / "certificates" / "ca.pem"
@@ -37,6 +41,7 @@ USER = "admin"
 PASSWORD = "example-only"
 UNSIGNED_SESSION = "session=7fffffff." + "0" * 64
 SECONDS_TO_WAIT = 20
+SECONDS_BETWEEN_TRIES = 0.5
 
 
 class Device:
@@ -91,9 +96,13 @@ def main():
     parser.add_argument("--ca", default=AUTHORITY, help="the authority's certificate (default: %(default)s)")
     parser.add_argument("--keep-session", metavar="FILE", help="write the session cookie to FILE")
     parser.add_argument("--with-session", metavar="FILE", help="check only that the cookie in FILE is still signed in")
+    parser.add_argument(
+        "--wait", type=float, default=0, metavar="SECONDS", help="how long to give a device that is still starting"
+    )
     arguments = parser.parse_args()
 
     device = Device(arguments.address, arguments.port, arguments.name, arguments.ca)
+    _wait_until_it_answers(device, arguments.wait)
     if arguments.with_session:
         cookie = pathlib.Path(arguments.with_session).read_text(encoding="ascii").strip()
         checks = _checks_of_a_kept_session(device, cookie)
@@ -105,6 +114,19 @@ def main():
     for passed, what in checks:
         print(f"{'PASS' if passed else 'FAIL'}  {what}")
     return 0 if all(passed for passed, _ in checks) else 1
+
+
+def _wait_until_it_answers(device, seconds):
+    """The device says its server has started a moment before the server is
+    listening. A device that never answers is left for the checks to report."""
+    deadline = time.monotonic() + seconds
+    answered = False
+    while not answered and time.monotonic() < deadline:
+        try:
+            device.get()
+            answered = True
+        except (OSError, http.client.HTTPException):
+            time.sleep(SECONDS_BETWEEN_TRIES)
 
 
 def _checks_of_the_login(device, name):

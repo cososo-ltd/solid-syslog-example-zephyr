@@ -77,9 +77,11 @@ void web_server_start(void)
 {
     int result = http_server_start();
 
+    /* Started is not yet listening: Zephyr's server opens its socket on its
+     * own thread, once this one lets it run. */
     if (result == 0)
     {
-        printk("serving https on port %u\n", (unsigned int)port);
+        printk("https server started on port %u\n", (unsigned int)port);
     }
     else
     {

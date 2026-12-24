@@ -19,8 +19,9 @@ import sys
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
-LISTENING = "serving https on port"
+STARTED = "https server started on port"
 SECONDS_TO_START = 120
+SECONDS_TO_LISTEN = 30
 SECONDS_BETWEEN_LOOKS = 0.5
 
 
@@ -31,9 +32,11 @@ def main():
     build = pathlib.Path(sys.argv[1]).resolve()
     cookie = build / "session-cookie.txt"
 
-    first = _run_and_check(build, 1, ["--keep-session", str(cookie)])
-    second = _run_and_check(build, 2, ["--with-session", str(cookie)])
-    return first or second
+    # The second start has a cookie to check only if the first one passed.
+    status = _run_and_check(build, 1, ["--keep-session", str(cookie)])
+    if status == 0:
+        status = _run_and_check(build, 2, ["--with-session", str(cookie)])
+    return status
 
 
 def _run_and_check(build, start, check_arguments):
@@ -50,13 +53,13 @@ def _run_and_check(build, start, check_arguments):
             stderr=subprocess.STDOUT,
         )
         try:
-            listening = _wait_for(console, LISTENING)
-            status = _check_page(check_arguments) if listening else 1
+            started = _wait_for(console, STARTED)
+            status = _check_page(check_arguments) if started else 1
         finally:
             _stop(build, west)
     print(console.read_text(encoding="utf-8", errors="replace"), flush=True)
-    if not listening:
-        print(f"the image did not say '{LISTENING}' within {SECONDS_TO_START} s", file=sys.stderr)
+    if not started:
+        print(f"the image did not say '{STARTED}' within {SECONDS_TO_START} s", file=sys.stderr)
     return status
 
 
@@ -70,7 +73,8 @@ def _wait_for(console, phrase):
 
 
 def _check_page(arguments):
-    return subprocess.call([sys.executable, str(HERE / "check_page.py"), *arguments])
+    command = [sys.executable, str(HERE / "check_page.py"), "--wait", str(SECONDS_TO_LISTEN), *arguments]
+    return subprocess.call(command)
 
 
 def _stop(build, west):
