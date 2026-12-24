@@ -18,7 +18,7 @@ static const unsigned char authority[] = {
     0x00,
 };
 
-#if CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG >= 0
+#if CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG != -1
 /* An example's shortcut. Every device built from one run of
  * make_certificates.py has this one identity, and its private key is in the
  * image for whoever has the image to read. A product gives each device a key
@@ -41,7 +41,7 @@ void credentials_register(void)
     add(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_TRUST_TAG, TLS_CREDENTIAL_CA_CERTIFICATE, authority, sizeof(authority),
         "the authority's certificate");
 
-#if CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG >= 0
+#if CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG != -1
     add(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG, TLS_CREDENTIAL_PUBLIC_CERTIFICATE, device_certificate,
         sizeof(device_certificate), "the device's certificate");
     add(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG, TLS_CREDENTIAL_PRIVATE_KEY, device_key, sizeof(device_key),

@@ -112,29 +112,24 @@ def _authority_certificate(key, starts, ends):
 
 def _collector_certificate(collector_name, key, authority, authority_key, starts, ends):
     return (
-        x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, collector_name)]))
-        .issuer_name(authority.subject)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(starts)
-        .not_valid_after(ends)
-        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-        .add_extension(_key_usage(signs_certificates=False), critical=True)
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        _to_be_signed(collector_name, key, ExtendedKeyUsageOID.SERVER_AUTH, authority, authority_key, starts, ends)
         .add_extension(x509.SubjectAlternativeName([x509.DNSName(collector_name)]), critical=False)
-        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
-        .add_extension(
-            x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False
-        )
         .sign(authority_key, hashes.SHA256())
     )
 
 
 def _device_certificate(key, authority, authority_key, starts, ends):
+    return _to_be_signed(
+        "SolidSyslog example device", key, ExtendedKeyUsageOID.CLIENT_AUTH, authority, authority_key, starts, ends
+    ).sign(authority_key, hashes.SHA256())
+
+
+def _to_be_signed(name, key, purpose, authority, authority_key, starts, ends):
+    """What the collector's certificate and the device's share: a name, a key,
+    and the one purpose the authority signs it for."""
     return (
         x509.CertificateBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SolidSyslog example device")]))
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
         .issuer_name(authority.subject)
         .public_key(key.public_key())
         .serial_number(x509.random_serial_number())
@@ -142,12 +137,11 @@ def _device_certificate(key, authority, authority_key, starts, ends):
         .not_valid_after(ends)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .add_extension(_key_usage(signs_certificates=False), critical=True)
-        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
         .add_extension(
             x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False
         )
-        .sign(authority_key, hashes.SHA256())
     )
 
 
