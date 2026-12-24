@@ -10,6 +10,11 @@ session outlasts a restart only on a device that knows the time of day, so
 each start is given a while to learn it from its SNTP server. Each start's
 console goes to a file in the build directory, and is printed.
 
+While it runs, the script answers SNTP questions itself with this PC's time,
+as sntp_responder.py does. An image built to ask the PC for the time, with
+CONFIG_NET_CONFIG_SNTP_INIT_SERVER set to "10.0.2.2:12300", then needs no
+server beyond the PC. An image that asks another server is left to it.
+
 Run it from a shell in which west is on the path.
 """
 
@@ -18,7 +23,10 @@ import pathlib
 import signal
 import subprocess
 import sys
+import threading
 import time
+
+import sntp_responder
 
 HERE = pathlib.Path(__file__).resolve().parent
 STARTED = "https server started on port"
@@ -36,12 +44,23 @@ def main():
     cookie = build / "session-cookie.txt"
     # The console may hold a byte this shell's encoding has no character for.
     sys.stdout.reconfigure(errors="replace")
+    _answer_the_time()
 
     # The second start has a cookie to check only if the first one passed.
     status = _run_and_check(build, 1, ["--keep-session", str(cookie)])
     if status == 0:
         status = _run_and_check(build, 2, ["--with-session", str(cookie)])
     return status
+
+
+def _answer_the_time():
+    """Answers SNTP questions on this PC for as long as the script runs."""
+    try:
+        answering = sntp_responder.listen()
+    except OSError as error:
+        print(f"not answering SNTP on this PC: {error}", file=sys.stderr)
+    else:
+        threading.Thread(target=sntp_responder.serve, args=(answering,), daemon=True).start()
 
 
 def _run_and_check(build, start, check_arguments):

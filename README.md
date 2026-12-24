@@ -155,6 +155,8 @@ workspace's virtual environment is active.
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page and tries the login |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page before and after a restart |
+| `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, for the steps that add SolidSyslog |
 
 ## An example's shortcuts
