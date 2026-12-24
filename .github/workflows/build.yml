@@ -1,8 +1,7 @@
 name: Build
 
-# Makes the workspace from this repository's own manifest, as the README's
-# steps do, then has twister build every scenario for both boards and run each
-# on the board that has a simulator.
+# Twister on Linux and on Windows, for every change. macOS has a workflow of
+# its own.
 on:
   push:
     branches:
@@ -18,68 +17,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  twister:
-    name: twister (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  host:
+    name: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
-          - macos-latest
-    steps:
-      # West makes the manifest repository's parent the workspace, so the
-      # checkout goes one level down and the workspace is the job's directory.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: solid-syslog-example-zephyr
-          persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-
-      - name: Set up the Zephyr workspace
-        uses: zephyrproject-rtos/action-zephyr-setup@0730177bc65c3964b56af3574230381f6a783a40 # v1.0.17
-        with:
-          app-path: solid-syslog-example-zephyr
-          toolchains: arm-zephyr-eabi
-
-      # The application's network under QEMU is QEMU's user-mode network. The
-      # QEMU the Zephyr SDK brings for Windows is built without it, so twister
-      # is given QEMU's own build, which Zephyr finds through QEMU_BIN_PATH.
-      - name: Install a QEMU with a user-mode network
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install qemu --no-progress -y
-          & 'C:\Program Files\qemu\qemu-system-arm.exe' --version
-          "QEMU_BIN_PATH=C:\Program Files\qemu" >> $env:GITHUB_ENV
-
-      # Twister's build directories repeat the scenario's path, and on a
-      # Windows runner that takes an object file past the 260 characters the
-      # toolchain's archiver can open. --short-build-path builds through a
-      # short link instead.
-      - name: Build and run with twister
-        shell: bash
-        run: >
-          west twister
-          -T solid-syslog-example-zephyr/app
-          -p mps2/an385
-          -p nucleo_f767zi
-          --short-build-path
-          --inline-logs
-          -v
-
-      - name: Keep twister's report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: twister-${{ matrix.os }}
-          path: |
-            twister-out/twister.json
-            twister-out/twister.xml
-            twister-out/**/handler.log
-            twister-out/**/build.log
-          if-no-files-found: warn
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/twister.yml
+    with:
+      os: ${{ matrix.os }}

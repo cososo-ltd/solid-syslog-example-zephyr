@@ -1,0 +1,26 @@
+name: macOS
+
+# Twister on macOS, for every change, apart from the Build workflow. GitHub's
+# arm64 macOS runners are often not to be had: a job waits fifteen minutes for
+# one and is cancelled, which fails its run. macOS is worth knowing about and
+# not worth failing every change's build for.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host:
+    name: macos-latest
+    uses: ./.github/workflows/twister.yml
+    with:
+      os: macos-latest
