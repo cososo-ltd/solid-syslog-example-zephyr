@@ -140,8 +140,11 @@ def _write_private_key(path, key):
     )
     # Made readable by its owner alone where the system has such a thing; on
     # Windows the mode is ignored and the file takes its folder's permissions.
+    # A file already there would keep the mode it has, so it is removed and
+    # the key goes into a new one.
+    path.unlink(missing_ok=True)
     binary = getattr(os, "O_BINARY", 0)
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | binary, 0o600)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | binary, 0o600)
     with os.fdopen(descriptor, "wb") as file:
         file.write(pem)
 
