@@ -1,12 +1,16 @@
 """Make the certificates the example's TLS postures use.
 
 It makes a certificate authority and, signed by it, a certificate for the
-collector, and writes three files beside this script:
+collector and one for the device, and writes five files beside this script:
 
     ca.pem              the authority's certificate, which the application
-                        is built with and trusts
+                        is built with and trusts, and which the collector
+                        trusts a device by at the mtls posture
     collector.pem       the collector's certificate
     collector-key.pem   the collector's private key
+    device.pem          the device's certificate, which the application is
+                        built with at the mtls posture
+    device-key.pem      the device's private key, likewise
 
 The authority's private key is used to sign and then thrown away, so nothing
 else can be signed by this authority. They are an example's certificates, good
@@ -40,6 +44,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 AUTHORITY_CERTIFICATE = HERE / "ca.pem"
 COLLECTOR_CERTIFICATE = HERE / "collector.pem"
 COLLECTOR_KEY = HERE / "collector-key.pem"
+DEVICE_CERTIFICATE = HERE / "device.pem"
+DEVICE_KEY = HERE / "device-key.pem"
+EVERY_FILE = (AUTHORITY_CERTIFICATE, COLLECTOR_CERTIFICATE, COLLECTOR_KEY, DEVICE_CERTIFICATE, DEVICE_KEY)
 
 
 def main():
@@ -55,11 +62,11 @@ def main():
     parser.add_argument("--force", action="store_true", help="replace certificates that are already there")
     arguments = parser.parse_args()
 
-    already_there = [path.name for path in (AUTHORITY_CERTIFICATE, COLLECTOR_CERTIFICATE, COLLECTOR_KEY) if path.exists()]
+    already_there = [path.name for path in EVERY_FILE if path.exists()]
     if already_there and not arguments.force:
         print(
             f"{', '.join(already_there)} already there. --force replaces them, "
-            "and an application built with the old ca.pem then has to be built again.",
+            "and an application built with the old ones then has to be built again.",
             file=sys.stderr,
         )
         return 1
@@ -71,12 +78,16 @@ def main():
     authority = _authority_certificate(authority_key, starts, ends)
     collector_key = ec.generate_private_key(ec.SECP256R1())
     collector = _collector_certificate(arguments.collector_name, collector_key, authority, authority_key, starts, ends)
+    device_key = ec.generate_private_key(ec.SECP256R1())
+    device = _device_certificate(device_key, authority, authority_key, starts, ends)
 
     AUTHORITY_CERTIFICATE.write_bytes(authority.public_bytes(serialization.Encoding.PEM))
     COLLECTOR_CERTIFICATE.write_bytes(collector.public_bytes(serialization.Encoding.PEM))
     _write_private_key(COLLECTOR_KEY, collector_key)
+    DEVICE_CERTIFICATE.write_bytes(device.public_bytes(serialization.Encoding.PEM))
+    _write_private_key(DEVICE_KEY, device_key)
 
-    print(f"made {AUTHORITY_CERTIFICATE.name}, {COLLECTOR_CERTIFICATE.name} and {COLLECTOR_KEY.name} in {HERE}")
+    print(f"made {', '.join(path.name for path in EVERY_FILE)} in {HERE}")
     print(f"the collector's certificate is for {arguments.collector_name}")
     print(f"valid until {ends:%Y-%m-%d %H:%M} UTC")
     return 0
@@ -112,6 +123,26 @@ def _collector_certificate(collector_name, key, authority, authority_key, starts
         .add_extension(_key_usage(signs_certificates=False), critical=True)
         .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
         .add_extension(x509.SubjectAlternativeName([x509.DNSName(collector_name)]), critical=False)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False
+        )
+        .sign(authority_key, hashes.SHA256())
+    )
+
+
+def _device_certificate(key, authority, authority_key, starts, ends):
+    return (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SolidSyslog example device")]))
+        .issuer_name(authority.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(starts)
+        .not_valid_after(ends)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(_key_usage(signs_certificates=False), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
         .add_extension(
             x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False
