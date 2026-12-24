@@ -29,6 +29,9 @@ if(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS)
   target_sources(app PRIVATE src/credentials.c)
 endif()
 
-# A posture that seals the store makes the key it is sealed under.
-target_sources_ifdef(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256
-  app PRIVATE src/store_key.c)
+# A posture that seals the store, under either policy, makes the key it is
+# sealed under.
+if(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256
+    OR CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_AES_GCM)
+  target_sources(app PRIVATE src/store_key.c)
+endif()

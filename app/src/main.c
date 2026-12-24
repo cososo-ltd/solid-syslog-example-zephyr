@@ -31,7 +31,8 @@ int main(void)
     SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
 
     /* At a posture that seals the store, the logger also waits for the key. */
-    if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256))
+    if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256) ||
+        IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_AES_GCM))
     {
         store_key_provide();
     }
