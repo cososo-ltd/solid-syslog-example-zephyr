@@ -4,7 +4,9 @@
 
 #include <stdint.h>
 
-/* Counts this start and keeps the new count. Called once, from main(). */
+/* Counts this start and keeps the new count. Called once, from main(). Where
+ * the count kept cannot be read, it is left as it is and this start's count
+ * is zero. */
 void boot_count_advance(void);
 
 /* The count, this start included. */
