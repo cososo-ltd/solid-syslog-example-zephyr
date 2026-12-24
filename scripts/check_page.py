@@ -18,7 +18,10 @@ is for:
 
 --keep-session writes the session cookie to a file, and --with-session checks
 only that the page fetched with the cookie in that file is signed in, which
-is how to see that a session outlasts a restart of the device.
+is how to see that a session outlasts a restart of the device. It does so
+only where the device knew the time of day when the session was made and
+knows it again after the restart: --wait-for-time gives the device some
+seconds to learn it, and checks that it has.
 
 --wait gives a device that has only just started some seconds to begin
 answering before the checks are made.
@@ -39,7 +42,10 @@ DEVICE_NAME = "zephyr-example"
 # The example's one user, from app/src/login.c.
 USER = "admin"
 PASSWORD = "example-only"
-UNSIGNED_SESSION = "session=7fffffff." + "0" * 64
+UNSIGNED_SESSION = "session=t7fffffff00000001." + "0" * 64
+# What the page shows for the time until the device knows it, from
+# app/src/wall_clock.c.
+TIME_NOT_KNOWN = "not yet known"
 SECONDS_TO_WAIT = 20
 SECONDS_BETWEEN_TRIES = 0.5
 
@@ -99,15 +105,27 @@ def main():
     parser.add_argument(
         "--wait", type=float, default=0, metavar="SECONDS", help="how long to give a device that is still starting"
     )
+    parser.add_argument(
+        "--wait-for-time",
+        type=float,
+        default=0,
+        metavar="SECONDS",
+        help="check that the device knows the time of day, giving it this long to learn it",
+    )
     arguments = parser.parse_args()
 
     device = Device(arguments.address, arguments.port, arguments.name, arguments.ca)
     _wait_until_it_answers(device, arguments.wait)
+    checks = []
+    if arguments.wait_for_time > 0:
+        knows = _wait_until_it_knows_the_time(device, arguments.wait_for_time)
+        checks.append((knows, "the device knows the time of day"))
     if arguments.with_session:
         cookie = pathlib.Path(arguments.with_session).read_text(encoding="ascii").strip()
-        checks = _checks_of_a_kept_session(device, cookie)
+        checks += _checks_of_a_kept_session(device, cookie)
     else:
-        checks, cookie = _checks_of_the_login(device, arguments.name)
+        login_checks, cookie = _checks_of_the_login(device, arguments.name)
+        checks += login_checks
         if arguments.keep_session and cookie:
             pathlib.Path(arguments.keep_session).write_text(cookie + "\n", encoding="ascii")
 
@@ -127,6 +145,22 @@ def _wait_until_it_answers(device, seconds):
             answered = True
         except (OSError, http.client.HTTPException):
             time.sleep(SECONDS_BETWEEN_TRIES)
+
+
+def _wait_until_it_knows_the_time(device, seconds):
+    """The device asks its SNTP server as it starts, and again every few
+    seconds until the server answers."""
+    deadline = time.monotonic() + seconds
+    knows = False
+    while not knows and time.monotonic() < deadline:
+        try:
+            _, _, page = device.get()
+            knows = TIME_NOT_KNOWN not in page
+        except (OSError, http.client.HTTPException):
+            pass
+        if not knows:
+            time.sleep(SECONDS_BETWEEN_TRIES)
+    return knows
 
 
 def _checks_of_the_login(device, name):
