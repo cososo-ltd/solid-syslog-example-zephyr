@@ -1,11 +1,15 @@
 /* The login. What a browser typed into the form is the least trusted input
  * the device takes, so the code that reads it runs on a thread of its own in
  * user mode. There it has its own stack and the two queues it is granted, and
- * can reach nothing else: not the kernel's memory, and not the session key.
- * The server's thread hands it each form and waits for its answer. */
+ * is kept out of the kernel's memory and the rest of the application's: a
+ * fault in reading the form can neither read nor alter what they hold in RAM.
+ * The flash stays readable from user mode, so this does not hide what the
+ * image holds. The server's thread hands it each form and waits for its
+ * answer. */
 #include "login.h"
 
 #include <ctype.h>
+#include <stdint.h>
 #include <string.h>
 
 #include <zephyr/kernel.h>
@@ -24,10 +28,18 @@ static const char expected_password[LOGIN_FIELD_SIZE] = "example-only";
 
 struct attempt
 {
+    uint32_t number;
     char form[LOGIN_FORM_SIZE];
     char peer[LOGIN_PEER_SIZE];
 };
 
+struct answer
+{
+    uint32_t number;
+    bool accepted;
+};
+
+static bool wait_for_answer(uint32_t number);
 static void serve(void* unused1, void* unused2, void* unused3);
 static void read_field(const char* form, const char* name, char* value);
 static const char* find_field(const char* form, const char* name);
@@ -35,29 +47,46 @@ static bool is_accepted(const char* user, const char* password);
 static bool is_same(const char* given, const char* expected);
 
 K_MSGQ_DEFINE(attempts, sizeof(struct attempt), 1, 4);
-K_MSGQ_DEFINE(answers, sizeof(bool), 1, 1);
+K_MSGQ_DEFINE(answers, sizeof(struct answer), 1, 4);
 K_THREAD_DEFINE(login, LOGIN_STACK_SIZE, serve, NULL, NULL, NULL, LOGIN_PRIORITY, K_USER, 0);
 K_THREAD_ACCESS_GRANT(login, &attempts, &answers);
 
 bool login_check(const char* form, size_t length, const char* peer)
 {
+    static uint32_t attempts_made;
     struct attempt attempt = {0};
     bool accepted = false;
 
     if (length < sizeof(attempt.form))
     {
+        attempts_made++;
+        attempt.number = attempts_made;
         memcpy(attempt.form, form, length);
         snprintk(attempt.peer, sizeof(attempt.peer), "%s", peer);
 
-        /* An answer that came after its caller stopped waiting is not this
-         * form's. */
+        /* An answer left by a caller that stopped waiting makes way for this
+         * one's. */
         k_msgq_purge(&answers);
         if (k_msgq_put(&attempts, &attempt, K_NO_WAIT) == 0)
         {
-            (void)k_msgq_get(&answers, &accepted, LOGIN_ANSWER_WAIT);
+            accepted = wait_for_answer(attempt.number);
         }
     }
     return accepted;
+}
+
+/* An answer is taken only as the answer to the attempt it numbers: one that
+ * comes late, to an attempt whose caller has gone, is passed over. */
+static bool wait_for_answer(uint32_t number)
+{
+    struct answer answer = {0};
+    bool answered = false;
+
+    while (!answered && (k_msgq_get(&answers, &answer, LOGIN_ANSWER_WAIT) == 0))
+    {
+        answered = answer.number == number;
+    }
+    return answered && answer.accepted;
 }
 
 /* The login's thread, in user mode. */
@@ -66,7 +95,7 @@ static void serve(void* unused1, void* unused2, void* unused3)
     struct attempt attempt;
     char user[LOGIN_FIELD_SIZE];
     char password[LOGIN_FIELD_SIZE];
-    bool accepted;
+    struct answer answer;
 
     ARG_UNUSED(unused1);
     ARG_UNUSED(unused2);
@@ -77,10 +106,13 @@ static void serve(void* unused1, void* unused2, void* unused3)
         (void)k_msgq_get(&attempts, &attempt, K_FOREVER);
         read_field(attempt.form, "user", user);
         read_field(attempt.form, "password", password);
-        accepted = is_accepted(user, password);
+        answer.number = attempt.number;
+        answer.accepted = is_accepted(user, password);
 
-        printk("login %s: user %s from %s\n", accepted ? "accepted" : "refused", user, attempt.peer);
-        (void)k_msgq_put(&answers, &accepted, K_NO_WAIT);
+        /* Waits for room, which the next attempt makes if nobody took the
+         * last answer. */
+        printk("login %s: user %s from %s\n", answer.accepted ? "accepted" : "refused", user, attempt.peer);
+        (void)k_msgq_put(&answers, &answer, K_FOREVER);
     }
 }
 

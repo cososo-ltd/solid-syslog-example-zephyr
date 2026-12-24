@@ -122,13 +122,26 @@ static bool is_signed_in(const struct http_request_ctx* request)
     return signed_in;
 }
 
-/* The session cookie's value among the cookies a browser sent, or an empty
- * string where it sent none. */
+/* The session cookie's value among the cookies a browser sent, which it
+ * separates with "; ". An empty string where the session's is not there. */
 static const char* session_cookie(const char* cookies)
 {
-    const char* cookie = strstr(cookies, COOKIE_NAME);
+    const char* cookie = cookies;
+    const char* value = NULL;
 
-    return (cookie != NULL) ? &cookie[sizeof(COOKIE_NAME) - 1] : "";
+    while ((value == NULL) && (*cookie != '\0'))
+    {
+        if (strncmp(cookie, COOKIE_NAME, sizeof(COOKIE_NAME) - 1) == 0)
+        {
+            value = &cookie[sizeof(COOKIE_NAME) - 1];
+        }
+        else
+        {
+            cookie += strcspn(cookie, ";");
+            cookie += strspn(cookie, "; ");
+        }
+    }
+    return (value != NULL) ? value : "";
 }
 
 /* The form may arrive in pieces, so it is gathered until the last of them. */
