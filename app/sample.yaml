@@ -1,52 +1,22 @@
 sample:
-  name: SolidSyslog Zephyr example
+  name: Example device
 common:
-  # Twister reads the console and starts no collector, so what the application
-  # sends goes unreceived. A scenario passes when the image starts and main()
-  # reaches its loop.
+  # Twister reads the console, and nothing fetches the page. The scenario
+  # passes when the image starts and its server is listening.
   harness: console
   harness_config:
     type: one_line
     regex:
-      - "running on (.*), up (.*) ms"
+      - "serving https on port (.*)"
 tests:
-  # The logger over UDP, with no store. Twister builds it for both boards and
-  # runs it where it has a simulator, which is mps2/an385.
-  example.udp:
-    extra_conf_files:
-      - udp.conf
+  # Twister builds it for both boards and runs it where it has a simulator,
+  # which is mps2/an385. Its build takes the device's certificate and private
+  # key, which certificates/make_certificates.py makes and the repository does
+  # not hold.
+  example.base:
     platform_allow:
       - mps2/an385
       - nucleo_f767zi
     integration_platforms:
       - mps2/an385
       - nucleo_f767zi
-  # The logger over TCP, with a store on the board's flash. It is built for
-  # mps2/an385 alone, the one board whose overlay names the store's partition.
-  example.tcp-store:
-    extra_conf_files:
-      - tcp-store.conf
-    platform_allow:
-      - mps2/an385
-    integration_platforms:
-      - mps2/an385
-  # The logger over TLS, with a store sealed under a key the device makes. Its
-  # build takes certificates/ca.pem, which certificates/make_certificates.py
-  # makes and the repository does not hold.
-  example.tls:
-    extra_conf_files:
-      - tls.conf
-    platform_allow:
-      - mps2/an385
-    integration_platforms:
-      - mps2/an385
-  # The logger over TLS in which the device proves itself too, with a store
-  # encrypted under a key the device makes. Its build also takes the device's
-  # certificate and private key, which the same script makes.
-  example.mtls:
-    extra_conf_files:
-      - mtls.conf
-    platform_allow:
-      - mps2/an385
-    integration_platforms:
-      - mps2/an385

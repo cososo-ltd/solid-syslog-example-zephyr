@@ -1,16 +1,19 @@
-"""Make the certificates the example's TLS postures use.
+"""Make the certificates the example uses.
 
 It makes a certificate authority and, signed by it, a certificate for the
-collector and one for the device, and writes five files beside this script:
+device and one for the collector, and writes five files beside this script:
 
-    ca.pem              the authority's certificate, which the application
-                        is built with and trusts, and which the collector
-                        trusts a device by at the mtls posture
+    ca.pem              the authority's certificate, which a browser or curl
+                        is given to check the device by, and which the
+                        collector checks a device by
+    device.pem          the device's certificate, which the application is
+                        built with: it serves its page with it
+    device-key.pem      the device's private key, likewise
     collector.pem       the collector's certificate
     collector-key.pem   the collector's private key
-    device.pem          the device's certificate, which the application is
-                        built with at the mtls posture
-    device-key.pem      the device's private key, likewise
+
+The device's certificate is for the name the device is given in prj.conf, and
+for localhost and 127.0.0.1, which is where QEMU puts the device's page.
 
 The authority's private key is used to sign and then thrown away, so nothing
 else can be signed by this authority. They are an example's certificates, good
@@ -25,6 +28,7 @@ Getting Started guide sets up already has.
 
 import argparse
 import datetime
+import ipaddress
 import os
 import pathlib
 import sys
@@ -35,6 +39,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 DEFAULT_COLLECTOR_NAME = "collector.example"
+# CONFIG_NET_HOSTNAME in app/prj.conf.
+DEFAULT_DEVICE_NAME = "zephyr-example"
 DEFAULT_DAYS = 30
 # A device whose clock is a little behind must not find a new certificate not
 # yet valid.
@@ -50,7 +56,12 @@ EVERY_FILE = (AUTHORITY_CERTIFICATE, COLLECTOR_CERTIFICATE, COLLECTOR_KEY, DEVIC
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Make the certificates the example's TLS postures use.")
+    parser = argparse.ArgumentParser(description="Make the certificates the example uses.")
+    parser.add_argument(
+        "--device-name",
+        default=DEFAULT_DEVICE_NAME,
+        help="the name the device's certificate is for, which a browser checks (default: %(default)s)",
+    )
     parser.add_argument(
         "--collector-name",
         default=DEFAULT_COLLECTOR_NAME,
@@ -79,7 +90,7 @@ def main():
     collector_key = ec.generate_private_key(ec.SECP256R1())
     collector = _collector_certificate(arguments.collector_name, collector_key, authority, authority_key, starts, ends)
     device_key = ec.generate_private_key(ec.SECP256R1())
-    device = _device_certificate(device_key, authority, authority_key, starts, ends)
+    device = _device_certificate(arguments.device_name, device_key, authority, authority_key, starts, ends)
 
     AUTHORITY_CERTIFICATE.write_bytes(authority.public_bytes(serialization.Encoding.PEM))
     COLLECTOR_CERTIFICATE.write_bytes(collector.public_bytes(serialization.Encoding.PEM))
@@ -88,6 +99,7 @@ def main():
     _write_private_key(DEVICE_KEY, device_key)
 
     print(f"made {', '.join(path.name for path in EVERY_FILE)} in {HERE}")
+    print(f"the device's certificate is for {arguments.device_name}, localhost and 127.0.0.1")
     print(f"the collector's certificate is for {arguments.collector_name}")
     print(f"valid until {ends:%Y-%m-%d %H:%M} UTC")
     return 0
@@ -111,22 +123,33 @@ def _authority_certificate(key, starts, ends):
 
 
 def _collector_certificate(collector_name, key, authority, authority_key, starts, ends):
+    purposes = [ExtendedKeyUsageOID.SERVER_AUTH]
     return (
-        _to_be_signed(collector_name, key, ExtendedKeyUsageOID.SERVER_AUTH, authority, authority_key, starts, ends)
+        _to_be_signed(collector_name, key, purposes, authority, authority_key, starts, ends)
         .add_extension(x509.SubjectAlternativeName([x509.DNSName(collector_name)]), critical=False)
         .sign(authority_key, hashes.SHA256())
     )
 
 
-def _device_certificate(key, authority, authority_key, starts, ends):
-    return _to_be_signed(
-        "SolidSyslog example device", key, ExtendedKeyUsageOID.CLIENT_AUTH, authority, authority_key, starts, ends
-    ).sign(authority_key, hashes.SHA256())
+def _device_certificate(device_name, key, authority, authority_key, starts, ends):
+    """The device is a server to a browser and a client to a collector, and
+    proves itself to both with this one certificate."""
+    purposes = [ExtendedKeyUsageOID.SERVER_AUTH, ExtendedKeyUsageOID.CLIENT_AUTH]
+    names = [
+        x509.DNSName(device_name),
+        x509.DNSName("localhost"),
+        x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+    ]
+    return (
+        _to_be_signed(device_name, key, purposes, authority, authority_key, starts, ends)
+        .add_extension(x509.SubjectAlternativeName(names), critical=False)
+        .sign(authority_key, hashes.SHA256())
+    )
 
 
-def _to_be_signed(name, key, purpose, authority, authority_key, starts, ends):
+def _to_be_signed(name, key, purposes, authority, authority_key, starts, ends):
     """What the collector's certificate and the device's share: a name, a key,
-    and the one purpose the authority signs it for."""
+    and the purposes the authority signs it for."""
     return (
         x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
@@ -137,7 +160,7 @@ def _to_be_signed(name, key, purpose, authority, authority_key, starts, ends):
         .not_valid_after(ends)
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .add_extension(_key_usage(signs_certificates=False), critical=True)
-        .add_extension(x509.ExtendedKeyUsage([purpose]), critical=False)
+        .add_extension(x509.ExtendedKeyUsage(purposes), critical=False)
         .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
         .add_extension(
             x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False

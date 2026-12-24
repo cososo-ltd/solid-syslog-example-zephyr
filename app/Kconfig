@@ -1,20 +1,13 @@
 # What the application adds to Kconfig. Zephyr's build reads this file in place
 # of its own top-level one, so it ends by sourcing that.
 
-mainmenu "SolidSyslog example"
+mainmenu "Example device"
 
-config EXAMPLE_COLLECTOR_HOST
-	string "Collector the application sends to"
-	default ""
+config EXAMPLE_HTTPS_PORT
+	int "Port the device's page is served on"
+	default 443
+	range 1 65535
 	help
-	  The syslog collector's name or numeric address, which the
-	  application gives to the logger when it starts. Where the collector
-	  is depends on the network the board is on, so each board's file
-	  under boards/ sets it. A name is put to the DNS server that file
-	  names. Left empty, the logger holds its records and sends none.
-
-	  This suits an example, whose collector is the PC beside the board.
-	  A product's collector is chosen where the device is installed, so a
-	  product reads it from its own settings and not from its build.
+	  The TCP port the device's HTTPS server listens on.
 
 source "Kconfig.zephyr"

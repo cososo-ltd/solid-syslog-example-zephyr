@@ -1,0 +1,222 @@
+/* The device's HTTPS server: one service on Zephyr's HTTP server, which
+ * proves itself with the device's certificate, and two resources on it.
+ *
+ *   GET  /        the page
+ *   POST /login   the login form; a login that is accepted is answered with a
+ *                 session cookie and sent back to the page
+ */
+#include "web_server.h"
+
+#include <errno.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
+
+#include <zephyr/net/http/server.h>
+#include <zephyr/net/http/service.h>
+#include <zephyr/net/socket.h>
+#include <zephyr/net/tls_credentials.h>
+#include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
+
+#include "credentials.h"
+#include "login.h"
+#include "page.h"
+#include "session.h"
+
+#define BACKLOG 4
+#define COOKIE_NAME "session="
+#define COOKIE_ATTRIBUTES "; Path=/; Secure; HttpOnly; SameSite=Strict"
+#define COOKIE_SIZE (sizeof(COOKIE_NAME) + SESSION_TOKEN_SIZE + sizeof(COOKIE_ATTRIBUTES))
+
+static int serve_page(struct http_client_ctx* client, enum http_transaction_status status,
+                      const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
+static bool is_signed_in(const struct http_request_ctx* request);
+static const char* session_cookie(const char* cookies);
+static int serve_login(struct http_client_ctx* client, enum http_transaction_status status,
+                       const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
+static bool is_over(enum http_transaction_status status);
+static void answer_login(int socket, const char* form, size_t length, struct http_response_ctx* response);
+static void name_peer(int socket, char* text, size_t size);
+static void send_to_page_signed_in(struct http_response_ctx* response, const char* token);
+static void refuse(struct http_response_ctx* response);
+
+static uint16_t port = CONFIG_EXAMPLE_HTTPS_PORT;
+static const sec_tag_t identity[] = {CREDENTIALS_DEVICE_TAG};
+
+HTTPS_SERVICE_DEFINE(example_service, NULL, &port, CONFIG_HTTP_SERVER_MAX_CLIENTS, BACKLOG, NULL, NULL, NULL, identity,
+                     sizeof(identity));
+
+/* The server hands the application the request's Cookie header. */
+HTTP_SERVER_REGISTER_HEADER_CAPTURE(cookie_header, "Cookie");
+
+static struct http_resource_detail_dynamic page_detail = {
+    .common =
+        {
+            .type = HTTP_RESOURCE_TYPE_DYNAMIC,
+            .bitmask_of_supported_http_methods = BIT(HTTP_GET),
+            .content_type = "text/html",
+        },
+    .cb = serve_page,
+};
+
+static struct http_resource_detail_dynamic login_detail = {
+    .common =
+        {
+            .type = HTTP_RESOURCE_TYPE_DYNAMIC,
+            .bitmask_of_supported_http_methods = BIT(HTTP_POST),
+            .content_type = "text/html",
+        },
+    .cb = serve_login,
+};
+
+HTTP_RESOURCE_DEFINE(page_resource, example_service, "/", &page_detail);
+HTTP_RESOURCE_DEFINE(login_resource, example_service, "/login", &login_detail);
+
+void web_server_start(void)
+{
+    int result = http_server_start();
+
+    if (result == 0)
+    {
+        printk("serving https on port %u\n", (unsigned int)port);
+    }
+    else
+    {
+        printk("the server did not start: %d\n", result);
+    }
+}
+
+/* The server lets one client at a time into a resource, so each handler's
+ * buffers are static and its own. */
+static int serve_page(struct http_client_ctx* client, enum http_transaction_status status,
+                      const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data)
+{
+    static char html[PAGE_SIZE];
+
+    ARG_UNUSED(client);
+    ARG_UNUSED(user_data);
+
+    if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
+    {
+        response->body = (const uint8_t*) html;
+        response->body_len = page_render(html, sizeof(html), is_signed_in(request));
+        response->final_chunk = true;
+    }
+    return 0;
+}
+
+static bool is_signed_in(const struct http_request_ctx* request)
+{
+    bool signed_in = false;
+
+    for (size_t i = 0; i < request->header_count; i++)
+    {
+        if (strcasecmp(request->headers[i].name, "Cookie") == 0)
+        {
+            signed_in = session_is_valid(session_cookie(request->headers[i].value));
+        }
+    }
+    return signed_in;
+}
+
+/* The session cookie's value among the cookies a browser sent, or an empty
+ * string where it sent none. */
+static const char* session_cookie(const char* cookies)
+{
+    const char* cookie = strstr(cookies, COOKIE_NAME);
+
+    return (cookie != NULL) ? &cookie[sizeof(COOKIE_NAME) - 1] : "";
+}
+
+/* The form may arrive in pieces, so it is gathered until the last of them. */
+static int serve_login(struct http_client_ctx* client, enum http_transaction_status status,
+                       const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data)
+{
+    static char form[LOGIN_FORM_SIZE];
+    static size_t gathered;
+    int result = 0;
+
+    ARG_UNUSED(user_data);
+
+    if (is_over(status))
+    {
+        gathered = 0;
+    }
+    else if ((gathered + request->data_len) > sizeof(form))
+    {
+        gathered = 0;
+        result = -ENOMEM;
+    }
+    else
+    {
+        memcpy(&form[gathered], request->data, request->data_len);
+        gathered += request->data_len;
+
+        if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
+        {
+            answer_login(client->fd, form, gathered, response);
+            gathered = 0;
+        }
+    }
+    return result;
+}
+
+static bool is_over(enum http_transaction_status status)
+{
+    return (status == HTTP_SERVER_TRANSACTION_ABORTED) || (status == HTTP_SERVER_TRANSACTION_COMPLETE);
+}
+
+static void answer_login(int socket, const char* form, size_t length, struct http_response_ctx* response)
+{
+    char peer[LOGIN_PEER_SIZE];
+    char token[SESSION_TOKEN_SIZE];
+
+    /* A login whose session cannot be signed is refused with the rest. */
+    name_peer(socket, peer, sizeof(peer));
+    if (login_check(form, length, peer) && session_issue(token, sizeof(token)))
+    {
+        send_to_page_signed_in(response, token);
+    }
+    else
+    {
+        refuse(response);
+    }
+    response->final_chunk = true;
+}
+
+static void name_peer(int socket, char* text, size_t size)
+{
+    struct sockaddr_in peer = {0};
+    socklen_t peer_size = sizeof(peer);
+    char address[INET_ADDRSTRLEN] = "unknown";
+
+    if (zsock_getpeername(socket, (struct sockaddr*) &peer, &peer_size) == 0)
+    {
+        (void)zsock_inet_ntop(AF_INET, &peer.sin_addr, address, sizeof(address));
+    }
+    snprintk(text, size, "%s:%u", address, (unsigned int)ntohs(peer.sin_port));
+}
+
+/* See Other: the browser fetches the page again, this time with the cookie. */
+static void send_to_page_signed_in(struct http_response_ctx* response, const char* token)
+{
+    static char cookie[COOKIE_SIZE];
+    static const struct http_header headers[] = {
+        {.name = "Location", .value = "/"},
+        {.name = "Set-Cookie", .value = cookie},
+    };
+
+    snprintk(cookie, sizeof(cookie), COOKIE_NAME "%s" COOKIE_ATTRIBUTES, token);
+
+    response->status = HTTP_303_SEE_OTHER;
+    response->headers = headers;
+    response->header_count = ARRAY_SIZE(headers);
+}
+
+static void refuse(struct http_response_ctx* response)
+{
+    response->status = HTTP_401_UNAUTHORIZED;
+    response->body = (const uint8_t*) page_login_refused;
+    response->body_len = page_login_refused_length();
+}
