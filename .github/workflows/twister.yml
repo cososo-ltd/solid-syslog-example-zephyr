@@ -1,9 +1,10 @@
 name: Twister
 
 # Makes the workspace from this repository's own manifest, as the README's
-# steps do, then has twister build every scenario for both boards and run each
-# on the board that has a simulator. The Build and macOS workflows each call
-# it with the host to do that on.
+# steps do, then has twister build the application for both boards and run it
+# on the board that has a simulator, and last fetches the application's page
+# from it under QEMU. The Build and macOS workflows each call it with the host
+# to do that on.
 on:
   workflow_call:
     inputs:
@@ -55,10 +56,10 @@ jobs:
           "$(brew --prefix)/bin/qemu-system-arm" --version
           echo "QEMU_BIN_PATH=$(brew --prefix)/bin" >> "$GITHUB_ENV"
 
-      # The tls posture builds in the certificate of the example's own
-      # authority, which the repository does not hold. The script needs
-      # Python's cryptography package, which Zephyr's requirements have
-      # already brought.
+      # The application builds in the device's certificate and private key,
+      # which the repository does not hold. The script needs Python's
+      # cryptography package, which Zephyr's requirements have already
+      # brought.
       - name: Make the example's certificates
         shell: bash
         run: python solid-syslog-example-zephyr/certificates/make_certificates.py
@@ -77,6 +78,19 @@ jobs:
           --short-build-path
           --inline-logs
           -v
+
+      # Twister reads the console and fetches nothing. This builds the
+      # application as the README does, runs it under QEMU, and from the
+      # runner fetches its page and tries its login, before and after a
+      # restart of the device. One thing differs from the README's build: the
+      # device asks the runner for the time, which the check answers, and not
+      # a server on the internet that a runner may not reach.
+      - name: Fetch the page from the application under QEMU
+        shell: bash
+        run: |
+          west build -b mps2/an385 -d build solid-syslog-example-zephyr/app -- \
+            -DCONFIG_NET_CONFIG_SNTP_INIT_SERVER=\"10.0.2.2:12300\"
+          python solid-syslog-example-zephyr/scripts/check_under_qemu.py build
 
       - name: Keep twister's report
         if: always()
