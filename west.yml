@@ -4,10 +4,16 @@
 # tag that moved could not move the workspace. Zephyr's own manifest pins every
 # module by commit, and the allowlist takes only the modules this application
 # builds against.
+#
+# SolidSyslog is a Zephyr module, so naming it here is all it takes: west
+# fetches it beside the other modules and Zephyr's build finds it there. It is
+# pinned by commit as well.
 manifest:
   remotes:
     - name: zephyrproject-rtos
       url-base: https://github.com/zephyrproject-rtos
+    - name: cososo-ltd
+      url-base: https://github.com/cososo-ltd
 
   projects:
     - name: zephyr
@@ -20,6 +26,10 @@ manifest:
           - hal_stm32
           - mbedtls
           - tf-psa-crypto
+    - name: solid-syslog
+      remote: cososo-ltd
+      revision: 65ea1e2f8780855714520c52953abe960ef4db24 # main, 59 commits after v0.5.0
+      path: modules/lib/solid-syslog
 
   self:
     path: solid-syslog-example-zephyr

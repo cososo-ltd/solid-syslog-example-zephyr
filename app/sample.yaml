@@ -8,9 +8,11 @@ common:
     - mps2/an385
     - nucleo_f767zi
 tests:
-  # The application before SolidSyslog is added. Twister builds it for both
-  # boards and runs it where it has a simulator, which is mps2/an385.
-  example.plain:
+  # The logger over UDP, with no store. Twister builds it for both boards and
+  # runs it where it has a simulator, which is mps2/an385. It reads the
+  # console and starts no collector, so what the application sends goes
+  # unreceived.
+  example.udp:
     harness: console
     harness_config:
       type: one_line
