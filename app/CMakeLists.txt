@@ -19,3 +19,7 @@ if(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS)
   generate_inc_file_for_target(
     app ${authority} ${ZEPHYR_BINARY_DIR}/include/generated/ca.pem.inc)
 endif()
+
+# A posture that seals the store makes the key it is sealed under.
+target_sources_ifdef(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256
+  app PRIVATE src/store_key.c)
