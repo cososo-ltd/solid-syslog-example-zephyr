@@ -1,0 +1,150 @@
+"""Make the certificates the example's TLS postures use.
+
+It makes a certificate authority and, signed by it, a certificate for the
+collector, and writes three files beside this script:
+
+    ca.pem              the authority's certificate, which the application
+                        is built with and trusts
+    collector.pem       the collector's certificate
+    collector-key.pem   the collector's private key
+
+The authority's private key is used to sign and then thrown away, so nothing
+else can be signed by this authority. They are an example's certificates, good
+for a desk and for nothing else: a product's come from its own authority.
+
+It needs the Python package "cryptography", which the environment Zephyr's
+Getting Started guide sets up already has.
+
+    python make_certificates.py
+    python make_certificates.py --force
+"""
+
+import argparse
+import datetime
+import os
+import pathlib
+import sys
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+DEFAULT_COLLECTOR_NAME = "collector.example"
+DEFAULT_DAYS = 30
+# A device whose clock is a little behind must not find a new certificate not
+# yet valid.
+ALLOWANCE_FOR_A_SLOW_CLOCK = datetime.timedelta(hours=1)
+
+HERE = pathlib.Path(__file__).resolve().parent
+AUTHORITY_CERTIFICATE = HERE / "ca.pem"
+COLLECTOR_CERTIFICATE = HERE / "collector.pem"
+COLLECTOR_KEY = HERE / "collector-key.pem"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Make the certificates the example's TLS postures use.")
+    parser.add_argument(
+        "--collector-name",
+        default=DEFAULT_COLLECTOR_NAME,
+        help="the name the collector's certificate is for, which the application checks (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--days", type=int, default=DEFAULT_DAYS, help="how long the certificates are valid (default: %(default)s)"
+    )
+    parser.add_argument("--force", action="store_true", help="replace certificates that are already there")
+    arguments = parser.parse_args()
+
+    already_there = [path.name for path in (AUTHORITY_CERTIFICATE, COLLECTOR_CERTIFICATE, COLLECTOR_KEY) if path.exists()]
+    if already_there and not arguments.force:
+        print(
+            f"{', '.join(already_there)} already there. --force replaces them, "
+            "and an application built with the old ca.pem then has to be built again.",
+            file=sys.stderr,
+        )
+        return 1
+
+    starts = datetime.datetime.now(datetime.timezone.utc) - ALLOWANCE_FOR_A_SLOW_CLOCK
+    ends = starts + ALLOWANCE_FOR_A_SLOW_CLOCK + datetime.timedelta(days=arguments.days)
+
+    authority_key = ec.generate_private_key(ec.SECP256R1())
+    authority = _authority_certificate(authority_key, starts, ends)
+    collector_key = ec.generate_private_key(ec.SECP256R1())
+    collector = _collector_certificate(arguments.collector_name, collector_key, authority, authority_key, starts, ends)
+
+    AUTHORITY_CERTIFICATE.write_bytes(authority.public_bytes(serialization.Encoding.PEM))
+    COLLECTOR_CERTIFICATE.write_bytes(collector.public_bytes(serialization.Encoding.PEM))
+    _write_private_key(COLLECTOR_KEY, collector_key)
+
+    print(f"made {AUTHORITY_CERTIFICATE.name}, {COLLECTOR_CERTIFICATE.name} and {COLLECTOR_KEY.name} in {HERE}")
+    print(f"the collector's certificate is for {arguments.collector_name}")
+    print(f"valid until {ends:%Y-%m-%d %H:%M} UTC")
+    return 0
+
+
+def _authority_certificate(key, starts, ends):
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SolidSyslog example authority")])
+    return (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(starts)
+        .not_valid_after(ends)
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .add_extension(_key_usage(signs_certificates=True), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .sign(key, hashes.SHA256())
+    )
+
+
+def _collector_certificate(collector_name, key, authority, authority_key, starts, ends):
+    return (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, collector_name)]))
+        .issuer_name(authority.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(starts)
+        .not_valid_after(ends)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(_key_usage(signs_certificates=False), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName(collector_name)]), critical=False)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(authority_key.public_key()), critical=False
+        )
+        .sign(authority_key, hashes.SHA256())
+    )
+
+
+def _key_usage(signs_certificates):
+    return x509.KeyUsage(
+        digital_signature=not signs_certificates,
+        content_commitment=False,
+        key_encipherment=False,
+        data_encipherment=False,
+        key_agreement=False,
+        key_cert_sign=signs_certificates,
+        crl_sign=signs_certificates,
+        encipher_only=False,
+        decipher_only=False,
+    )
+
+
+def _write_private_key(path, key):
+    pem = key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    # Made readable by its owner alone where the system has such a thing; on
+    # Windows the mode is ignored and the file takes its folder's permissions.
+    binary = getattr(os, "O_BINARY", 0)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | binary, 0o600)
+    with os.fdopen(descriptor, "wb") as file:
+        file.write(pem)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
