@@ -55,6 +55,14 @@ jobs:
           "$(brew --prefix)/bin/qemu-system-arm" --version
           echo "QEMU_BIN_PATH=$(brew --prefix)/bin" >> "$GITHUB_ENV"
 
+      # The tls posture builds in the certificate of the example's own
+      # authority, which the repository does not hold. The script needs
+      # Python's cryptography package, which Zephyr's requirements have
+      # already brought.
+      - name: Make the example's certificates
+        shell: bash
+        run: python solid-syslog-example-zephyr/certificates/make_certificates.py
+
       # Twister's build directories repeat the scenario's path, and on a
       # Windows runner that takes an object file past the 260 characters the
       # toolchain's archiver can open. --short-build-path builds through a

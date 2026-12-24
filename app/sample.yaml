@@ -30,3 +30,13 @@ tests:
       - mps2/an385
     integration_platforms:
       - mps2/an385
+  # The logger over TLS, with a store sealed under a key the device makes. Its
+  # build takes certificates/ca.pem, which certificates/make_certificates.py
+  # makes and the repository does not hold.
+  example.tls:
+    extra_conf_files:
+      - tls.conf
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385

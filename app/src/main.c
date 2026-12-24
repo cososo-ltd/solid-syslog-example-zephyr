@@ -6,6 +6,9 @@
 #include "SolidSyslog.h"
 #include "SolidSyslogZephyrLogger.h"
 
+#include "credentials.h"
+#include "store_key.h"
+
 int main(void)
 {
     char text[80];
@@ -16,9 +19,21 @@ int main(void)
         .Msg = text,
     };
 
+    /* At a posture over TLS, what the logger will trust a collector by. */
+    if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS))
+    {
+        credentials_register();
+    }
+
     /* The logger was created before main(), as Kconfig says. It holds what is
      * logged until it is told where the collector is. */
     SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
+
+    /* At a posture that seals the store, the logger also waits for the key. */
+    if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_HMAC_SHA256))
+    {
+        store_key_provide();
+    }
 
     for (;;)
     {
