@@ -46,6 +46,17 @@ jobs:
           app-path: solid-syslog-example-zephyr
           toolchains: arm-zephyr-eabi
 
+      # The application's network under QEMU is QEMU's user-mode network. The
+      # QEMU the Zephyr SDK brings for Windows is built without it, so twister
+      # is given QEMU's own build, which Zephyr finds through QEMU_BIN_PATH.
+      - name: Install a QEMU with a user-mode network
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install qemu --no-progress -y
+          & 'C:\Program Files\qemu\qemu-system-arm.exe' --version
+          "QEMU_BIN_PATH=C:\Program Files\qemu" >> $env:GITHUB_ENV
+
       # Twister's build directories repeat the scenario's path, and on a
       # Windows runner that takes an object file past the 260 characters the
       # toolchain's archiver can open. --short-build-path builds through a
