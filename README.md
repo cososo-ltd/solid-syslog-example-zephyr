@@ -1,0 +1,167 @@
+# solid-syslog-example-zephyr
+
+A small Zephyr application of the kind SolidSyslog is added to: a networked
+device that serves one page over HTTPS and takes a login. It is the starting
+point for an example of adding
+[SolidSyslog](https://github.com/cososo-ltd/solid-syslog) to a Zephyr project,
+and as it stands it has no SolidSyslog in it.
+
+It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
+
+## What the application does
+
+The page says which device it is, the time, how long it has been up and how
+many times it has started, and offers a login. A login that is accepted is
+answered with a session cookie, and the page then says the browser is signed
+in.
+
+Each thing it does uses a part of Zephyr:
+
+| The application | Zephyr |
+| --- | --- |
+| serves a page | the HTTP server, over sockets, TCP and IPv4 |
+| over HTTPS | TLS sockets on Mbed TLS, with the device's certificate and key as TLS credentials |
+| shows the time | SNTP, asked again until it answers, and the DNS resolver for the server's name |
+| names itself | the network hostname |
+| counts its starts | settings, on a flash partition |
+| signs a session | PSA Crypto, with a key that secure storage keeps across a restart |
+| checks a login | a thread in user mode |
+| says why it restarted | the hardware information driver |
+
+`app/prj.conf` turns each of these on and says why, and sizes the stacks from
+what was measured.
+
+## Set up
+
+The application builds in a west workspace of its own, which its manifest
+describes. Zephyr's
+[Getting Started Guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
+covers the tools the steps below take for granted: Python, CMake, the
+devicetree compiler and the Zephyr SDK with its `arm-zephyr-eabi` toolchain.
+
+```sh
+mkdir zephyr-example
+cd zephyr-example
+python -m venv .venv
+. .venv/bin/activate                # Windows: .venv\Scripts\Activate.ps1
+pip install west
+git clone https://github.com/cososo-ltd/solid-syslog-example-zephyr
+west init -l solid-syslog-example-zephyr
+west update
+west packages pip --install
+```
+
+The device's certificate and private key are built into the application, and
+the repository does not hold them. Make them once, and again when they expire
+after 30 days:
+
+```sh
+cd solid-syslog-example-zephyr
+python certificates/make_certificates.py
+```
+
+## Run it under QEMU
+
+```sh
+west build -p auto -b mps2/an385 app
+west build -t run
+```
+
+The console shows the device start:
+
+```text
+*** Booting Zephyr OS build v4.5.1 ***
+started on mps2/an385: start 1, reset cause: not known
+made the session key
+serving https on port 443
+```
+
+QEMU passes port 8443 of the PC to the device, so the page is at
+<https://localhost:8443/>. A browser warns that it does not know who issued
+the certificate, unless it is given `certificates/ca.pem` to trust. The user
+is `admin` and the password is `example-only`.
+
+From a second terminal, this fetches the page and tries the login, checking
+the certificate as it goes:
+
+```sh
+python scripts/check_page.py
+```
+
+Each login shows on the console, with where it came from:
+
+```text
+login refused: user admin from 10.0.2.2:53283
+login accepted: user admin from 10.0.2.2:53284
+```
+
+Ctrl+A then X stops QEMU.
+
+The application reaches its network through QEMU's user-mode network. On
+Linux the QEMU that comes with the Zephyr SDK has one. On Windows and macOS it
+does not: install QEMU itself and set `QEMU_BIN_PATH` to the directory that
+holds `qemu-system-arm` before the first build.
+
+## Run it on the NUCLEO-F767ZI
+
+`app/boards/nucleo_f767zi.conf` holds placeholder addresses. Give the board's
+own when building:
+
+```sh
+west build -p auto -b nucleo_f767zi app -- \
+  -DCONFIG_NET_CONFIG_MY_IPV4_ADDR=\"192.0.2.10\" \
+  -DCONFIG_NET_CONFIG_MY_IPV4_NETMASK=\"255.255.255.0\" \
+  -DCONFIG_NET_CONFIG_MY_IPV4_GW=\"192.0.2.1\" \
+  -DCONFIG_NET_CONFIG_SNTP_INIT_SERVER=\"192.0.2.1\"
+west flash
+```
+
+`west flash` uses STM32CubeProgrammer, whose `STM32_Programmer_CLI` has to be
+on the path. The console is the ST-LINK's serial port, at 115200 baud:
+
+```text
+*** Booting Zephyr OS build v4.5.1 ***
+started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
+serving https on port 443
+```
+
+The page is on port 443 of the board's address:
+
+```sh
+python scripts/check_page.py --address 192.0.2.10 --port 443
+```
+
+## In VS Code
+
+Open the repository's folder. `.vscode/` gives the C/C++ extension the
+compile commands the build writes, so that it finds Zephyr's headers and the
+generated ones, and defines tasks for the commands above (Terminal, Run
+Task). The tasks run `west`, so start VS Code from a shell in which the
+workspace's virtual environment is active.
+
+## What is where
+
+| Path | Holds |
+| --- | --- |
+| `west.yml` | the workspace: Zephyr and the modules the application builds against |
+| `app/prj.conf` | what the application turns on in Zephyr, and why |
+| `app/boards/` | what differs by board: addresses, and the flash under QEMU |
+| `app/src/` | the application |
+| `app/sample.yaml` | the scenario twister builds and runs |
+| `certificates/` | the script that makes the example's certificates |
+| `scripts/check_page.py` | fetches the page and tries the login |
+| `collector/` | a small syslog collector, for the steps that add SolidSyslog |
+
+## An example's shortcuts
+
+They keep the example small, and none of them suits a product.
+
+- Every device built from one run of `make_certificates.py` has the same
+  certificate, and its private key is in the image.
+- There is one user, with the password in the source.
+- Under QEMU, random numbers come from Zephyr's generator for tests, and the
+  flash is a file on the PC. The build warns of the first.
+- Secure storage encrypts what it keeps under a key that whoever holds the
+  device can work out. The build warns of it.
+- The login form's percent-encoding is not undone, so the user name and the
+  password are limited to characters a browser sends as they are.

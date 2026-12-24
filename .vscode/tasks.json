@@ -1,0 +1,44 @@
+{
+    // The README's commands, as tasks. They run west, so start VS Code from a
+    // shell in which the workspace's virtual environment is active.
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Make the certificates",
+            "type": "shell",
+            "command": "python certificates/make_certificates.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build for QEMU",
+            "type": "shell",
+            "command": "west build -p auto -b mps2/an385 app",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Run under QEMU",
+            "type": "shell",
+            "command": "west build -t run",
+            "problemMatcher": []
+        },
+        {
+            "label": "Check the page",
+            "type": "shell",
+            "command": "python scripts/check_page.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "Build for the NUCLEO-F767ZI",
+            "type": "shell",
+            "command": "west build -p auto -b nucleo_f767zi app",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "Flash the board",
+            "type": "shell",
+            "command": "west flash",
+            "problemMatcher": []
+        }
+    ]
+}
