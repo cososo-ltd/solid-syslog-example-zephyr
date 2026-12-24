@@ -5,7 +5,8 @@ browser given certificates/ca.pem would, and then that:
 
   - the page names the device and offers the login form
   - a wrong password is refused
-  - the right password is answered with a session cookie
+  - the right password is answered with a session cookie, and sends the
+    browser back to the page
   - the page fetched with that cookie says the browser is signed in
   - the page fetched with a cookie the device did not sign offers the form
 
@@ -28,6 +29,7 @@ answering before the checks are made.
 """
 
 import argparse
+import collections
 import http.client
 import pathlib
 import socket
@@ -48,6 +50,10 @@ UNSIGNED_SESSION = "session=t7fffffff00000001." + "0" * 64
 TIME_NOT_KNOWN = "not yet known"
 SECONDS_TO_WAIT = 20
 SECONDS_BETWEEN_TRIES = 0.5
+# The row of the page that shows the time, from app/src/page.c.
+TIME_ROW = "<th>Time</th>"
+
+Answer = collections.namedtuple("Answer", "status cookie location page")
 
 
 class Device:
@@ -75,7 +81,12 @@ class Device:
         try:
             connection.request(method, path, body, headers)
             response = connection.getresponse()
-            return response.status, response.getheader("Set-Cookie"), response.read().decode("utf-8")
+            return Answer(
+                response.status,
+                response.getheader("Set-Cookie"),
+                response.getheader("Location"),
+                response.read().decode("utf-8"),
+            )
         finally:
             connection.close()
 
@@ -154,8 +165,8 @@ def _wait_until_it_knows_the_time(device, seconds):
     knows = False
     while not knows and time.monotonic() < deadline:
         try:
-            _, _, page = device.get()
-            knows = TIME_NOT_KNOWN not in page
+            answer = device.get()
+            knows = answer.status == 200 and TIME_ROW in answer.page and TIME_NOT_KNOWN not in answer.page
         except (OSError, http.client.HTTPException):
             pass
         if not knows:
@@ -164,30 +175,32 @@ def _wait_until_it_knows_the_time(device, seconds):
 
 
 def _checks_of_the_login(device, name):
-    status, _, page = device.get()
+    answer = device.get()
     checks = [
-        (status == 200 and name in page, "the page names the device"),
-        ("<form" in page, "the page offers the login form"),
+        (answer.status == 200 and name in answer.page, "the page names the device"),
+        ("<form" in answer.page, "the page offers the login form"),
     ]
 
-    status, cookie, _ = device.post_login(USER, "not-the-password")
-    checks.append((status == 401 and cookie is None, "a wrong password is refused"))
+    answer = device.post_login(USER, "not-the-password")
+    checks.append((answer.status == 401 and answer.cookie is None, "a wrong password is refused"))
 
-    status, cookie, _ = device.post_login(USER, PASSWORD)
-    session = cookie.split(";")[0] if cookie else None
-    checks.append((status == 303 and session is not None, "the right password is answered with a session cookie"))
+    answer = device.post_login(USER, PASSWORD)
+    session = answer.cookie.split(";")[0] if answer.cookie else None
+    answered = answer.status == 303 and session is not None
+    checks.append((answered, "the right password is answered with a session cookie"))
+    checks.append((answer.location == "/", "and sends the browser back to the page"))
 
-    _, _, page = device.get(session)
-    checks.append((session is not None and "Signed in" in page, "the page fetched with the cookie is signed in"))
+    answer = device.get(session)
+    checks.append((session is not None and "Signed in" in answer.page, "the page fetched with the cookie is signed in"))
 
-    _, _, page = device.get(UNSIGNED_SESSION)
-    checks.append(("<form" in page, "a cookie the device did not sign is not a session"))
+    answer = device.get(UNSIGNED_SESSION)
+    checks.append(("<form" in answer.page, "a cookie the device did not sign is not a session"))
     return checks, session
 
 
 def _checks_of_a_kept_session(device, cookie):
-    _, _, page = device.get(cookie)
-    return [("Signed in" in page, "the page fetched with the kept cookie is signed in")]
+    answer = device.get(cookie)
+    return [("Signed in" in answer.page, "the page fetched with the kept cookie is signed in")]
 
 
 if __name__ == "__main__":
