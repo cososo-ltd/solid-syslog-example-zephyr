@@ -21,13 +21,24 @@ jobs:
   twister:
     name: twister (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # A host marked this way is reported, and does not fail the run.
+    continue-on-error: ${{ matrix.may-fail }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
-          - macos-latest
+        include:
+          - os: ubuntu-latest
+            may-fail: false
+          - os: windows-latest
+            may-fail: false
+          # GitHub's arm64 macOS runners are often not to be had: a job waits
+          # fifteen minutes for one and is cancelled. macOS is worth knowing
+          # about and not worth holding every change for.
+          - os: macos-latest
+            may-fail: true
+          # An experiment: GitHub's Intel macOS runners are a different pool.
+          - os: macos-15-intel
+            may-fail: true
     steps:
       # West makes the manifest repository's parent the workspace, so the
       # checkout goes one level down and the workspace is the job's directory.
