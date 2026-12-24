@@ -1,22 +1,32 @@
 sample:
   name: SolidSyslog Zephyr example
 common:
-  platform_allow:
-    - mps2/an385
-    - nucleo_f767zi
-  integration_platforms:
-    - mps2/an385
-    - nucleo_f767zi
+  # Twister reads the console and starts no collector, so what the application
+  # sends goes unreceived. A scenario passes when the image starts and main()
+  # reaches its loop.
+  harness: console
+  harness_config:
+    type: one_line
+    regex:
+      - "running on (.*), up (.*) ms"
 tests:
   # The logger over UDP, with no store. Twister builds it for both boards and
-  # runs it where it has a simulator, which is mps2/an385. It reads the
-  # console and starts no collector, so what the application sends goes
-  # unreceived.
+  # runs it where it has a simulator, which is mps2/an385.
   example.udp:
     extra_conf_files:
       - udp.conf
-    harness: console
-    harness_config:
-      type: one_line
-      regex:
-        - "running on (.*), up (.*) ms"
+    platform_allow:
+      - mps2/an385
+      - nucleo_f767zi
+    integration_platforms:
+      - mps2/an385
+      - nucleo_f767zi
+  # The logger over TCP, with a store on the board's flash. It is built for
+  # mps2/an385 alone, the one board whose overlay names the store's partition.
+  example.tcp-store:
+    extra_conf_files:
+      - tcp-store.conf
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385
