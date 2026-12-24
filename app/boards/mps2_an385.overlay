@@ -1,0 +1,41 @@
+/* QEMU's mps2-an385 machine. Zephyr's build takes this file by the board's
+ * name. */
+
+#include <mem.h>
+
+/ {
+	chosen {
+		/* Where SolidSyslog's logger keeps its store, at a posture that
+		 * has one. The store takes the whole partition. */
+		solidsyslog,store-partition = &store_partition;
+	};
+
+	/* A NOR flash the machine does not have: a file on the PC that runs
+	 * QEMU, reached through semihosting. QEMU makes the file in the
+	 * directory it runs from, which under west build -t run is the build
+	 * directory. It stands in for the flash a product's board has. */
+	example_flash_controller: example-flash-controller {
+		compatible = "zephyr,semihost-flash";
+		filename = "example-flash.img";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		example_flash: flash@0 {
+			compatible = "soc-nv-flash";
+			reg = <0x00000000 DT_SIZE_M(1)>;
+			erase-block-size = <4096>;
+			write-block-size = <1>;
+
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				store_partition: partition@0 {
+					label = "store";
+					reg = <0x00000000 DT_SIZE_M(1)>;
+				};
+			};
+		};
+	};
+};
