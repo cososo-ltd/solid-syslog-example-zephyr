@@ -29,7 +29,8 @@ static const char expected_password[LOGIN_FIELD_SIZE] = "example-only";
 struct attempt
 {
     uint32_t number;
-    char form[LOGIN_FORM_SIZE];
+    /* With room for the terminator after the longest form. */
+    char form[LOGIN_FORM_SIZE + 1];
     char peer[LOGIN_PEER_SIZE];
 };
 
