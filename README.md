@@ -172,3 +172,10 @@ They keep the example small, and none of them suits a product.
   device can work out. The build warns of it.
 - The login form's percent-encoding is not undone, so the user name and the
   password are limited to characters a browser sends as they are.
+
+## License
+
+This example's own code is [0BSD](LICENSE) - completely open, no conditions.
+
+Zephyr and the modules `west.yml` names are fetched by `west update` under
+their own licenses, and are not redistributed here.
