@@ -19,7 +19,8 @@ int main(void)
         .Msg = text,
     };
 
-    /* At a posture over TLS, what the logger will trust a collector by. */
+    /* At a posture over TLS, what the logger will trust a collector by, and
+     * what it will prove itself with where the collector asks. */
     if (IS_ENABLED(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS))
     {
         credentials_register();

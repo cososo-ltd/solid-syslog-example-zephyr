@@ -6,18 +6,27 @@ project(solid_syslog_example_zephyr LANGUAGES C)
 target_sources(app PRIVATE src/main.c)
 
 # A posture over TLS builds in the certificate of the example's own authority,
-# which certificates/make_certificates.py makes.
+# and one whose fragment names a tag for the device's own certificate builds
+# that in too, with its private key. certificates/make_certificates.py makes
+# them all.
 if(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS)
-  set(authority ${CMAKE_CURRENT_SOURCE_DIR}/../certificates/ca.pem)
-  if(NOT EXISTS ${authority})
-    message(FATAL_ERROR
-      "certificates/ca.pem is not there. Make it with: "
-      "python certificates/make_certificates.py")
+  set(certificates ${CMAKE_CURRENT_SOURCE_DIR}/../certificates)
+  set(built_in ca.pem)
+  if(NOT CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG EQUAL -1)
+    list(APPEND built_in device.pem device-key.pem)
   endif()
 
+  foreach(file ${built_in})
+    if(NOT EXISTS ${certificates}/${file})
+      message(FATAL_ERROR
+        "certificates/${file} is not there. Make it with: "
+        "python certificates/make_certificates.py")
+    endif()
+    generate_inc_file_for_target(
+      app ${certificates}/${file} ${ZEPHYR_BINARY_DIR}/include/generated/${file}.inc)
+  endforeach()
+
   target_sources(app PRIVATE src/credentials.c)
-  generate_inc_file_for_target(
-    app ${authority} ${ZEPHYR_BINARY_DIR}/include/generated/ca.pem.inc)
 endif()
 
 # A posture that seals the store makes the key it is sealed under.
