@@ -40,3 +40,13 @@ tests:
       - mps2/an385
     integration_platforms:
       - mps2/an385
+  # The logger over TLS in which the device proves itself too, with a store
+  # encrypted under a key the device makes. Its build also takes the device's
+  # certificate and private key, which the same script makes.
+  example.mtls:
+    extra_conf_files:
+      - mtls.conf
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385
