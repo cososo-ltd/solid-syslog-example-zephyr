@@ -36,9 +36,6 @@ jobs:
           # about and not worth holding every change for.
           - os: macos-latest
             may-fail: true
-          # An experiment: GitHub's Intel macOS runners are a different pool.
-          - os: macos-15-intel
-            may-fail: true
     steps:
       # West makes the manifest repository's parent the workspace, so the
       # checkout goes one level down and the workspace is the job's directory.
