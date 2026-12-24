@@ -13,7 +13,8 @@ It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 The page says which device it is, the time, how long it has been up and how
 many times it has started, and offers a login. A login that is accepted is
 answered with a session cookie, and the page then says the browser is signed
-in.
+in. A session lasts fifteen minutes. On a device that knows the time it
+outlasts a restart, and on one that does not it ends with the restart.
 
 Each thing it does uses a part of Zephyr:
 
@@ -52,13 +53,15 @@ west packages pip --install
 ```
 
 The device's certificate and private key are built into the application, and
-the repository does not hold them. Make them once, and again when they expire
-after 30 days:
+the repository does not hold them. Make them once:
 
 ```sh
 cd solid-syslog-example-zephyr
 python certificates/make_certificates.py
 ```
+
+They last 30 days. `--force` replaces them, and the application has to be
+built again to take the new ones.
 
 ## Run it under QEMU
 
@@ -71,6 +74,7 @@ The console shows the device start:
 
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
+WARNING: Using an insecure PSA ITS encryption key provider.
 started on mps2/an385: start 1, reset cause: not known
 made the session key
 https server started on port 443
@@ -121,6 +125,7 @@ on the path. The console is the ST-LINK's serial port, at 115200 baud:
 
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
+WARNING: Using an insecure PSA ITS encryption key provider.
 started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
 https server started on port 443
 ```
