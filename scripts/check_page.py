@@ -32,6 +32,7 @@ import argparse
 import collections
 import http.client
 import pathlib
+import re
 import socket
 import ssl
 import sys
@@ -51,7 +52,7 @@ TIME_NOT_KNOWN = "not yet known"
 SECONDS_TO_WAIT = 20
 SECONDS_BETWEEN_TRIES = 0.5
 # The row of the page that shows the time, from app/src/page.c.
-TIME_ROW = "<th>Time</th>"
+TIME_ROW = re.compile(r"<th>Time</th><td>([^<]*)</td>")
 
 Answer = collections.namedtuple("Answer", "status cookie location page")
 
@@ -166,12 +167,19 @@ def _wait_until_it_knows_the_time(device, seconds):
     while not knows and time.monotonic() < deadline:
         try:
             answer = device.get()
-            knows = answer.status == 200 and TIME_ROW in answer.page and TIME_NOT_KNOWN not in answer.page
+            knows = answer.status == 200 and _time_shown(answer.page) not in ("", TIME_NOT_KNOWN)
         except (OSError, http.client.HTTPException):
             pass
         if not knows:
             time.sleep(SECONDS_BETWEEN_TRIES)
     return knows
+
+
+def _time_shown(page):
+    """What the page's Time row holds, or nothing where the page has no such
+    row."""
+    row = TIME_ROW.search(page)
+    return row.group(1).strip() if row else ""
 
 
 def _checks_of_the_login(device, name):
