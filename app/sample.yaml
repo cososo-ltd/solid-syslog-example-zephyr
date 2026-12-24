@@ -13,6 +13,8 @@ tests:
   # console and starts no collector, so what the application sends goes
   # unreceived.
   example.udp:
+    extra_conf_files:
+      - udp.conf
     harness: console
     harness_config:
       type: one_line
