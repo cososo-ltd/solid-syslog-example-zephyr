@@ -68,6 +68,14 @@ jobs:
           & 'C:\Program Files\qemu\qemu-system-arm.exe' --version
           "QEMU_BIN_PATH=C:\Program Files\qemu" >> $env:GITHUB_ENV
 
+      # The SDK's QEMU for macOS is built without it too. The setup action has
+      # already installed Homebrew's, which has it.
+      - name: Use Homebrew's QEMU, which has a user-mode network
+        if: runner.os == 'macOS'
+        run: |
+          "$(brew --prefix)/bin/qemu-system-arm" --version
+          echo "QEMU_BIN_PATH=$(brew --prefix)/bin" >> "$GITHUB_ENV"
+
       # Twister's build directories repeat the scenario's path, and on a
       # Windows runner that takes an object file past the 260 characters the
       # toolchain's archiver can open. --short-build-path builds through a
