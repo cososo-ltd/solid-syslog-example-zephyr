@@ -260,6 +260,13 @@ python collector/collector.py --bind 192.0.2.1 \
   --tls-key certificates/collector-key.pem --client-ca certificates/ca.pem
 ```
 
+A board that starts before its SNTP server has answered does not yet know
+the time, and until it does it cannot tell that the collector's certificate
+is in date, so it refuses the collector. The records wait. Once the time is
+known the collector shows them: the start, with no timestamp and
+`isSynced="0"`, and records of the logger's own that say a handshake failed
+and delivery was restored.
+
 ## In VS Code
 
 Open the repository's folder. `.vscode/` gives the C/C++ extension the
