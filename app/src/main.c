@@ -12,6 +12,7 @@
 
 #include "boot_count.h"
 #include "credentials.h"
+#include "login.h"
 #include "reset_cause.h"
 #include "session.h"
 #include "web_server.h"
@@ -36,6 +37,7 @@ int main(void)
     log_the_start(start);
 
     session_start();
+    login_start();
     web_server_start();
     return 0;
 }

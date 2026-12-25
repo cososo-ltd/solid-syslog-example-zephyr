@@ -22,6 +22,9 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "credentials.h"
 #include "login.h"
 #include "page.h"
@@ -32,6 +35,7 @@
 #define COOKIE_ATTRIBUTES "; Path=/; Secure; HttpOnly; SameSite=Strict"
 #define COOKIE_SIZE (sizeof(COOKIE_NAME) + SESSION_TOKEN_SIZE + sizeof(COOKIE_ATTRIBUTES))
 #define COOKIE_DROPPED COOKIE_NAME COOKIE_ATTRIBUTES "; Max-Age=0"
+#define LOGOUT_REPORT_SIZE (sizeof("logout from ") + LOGIN_PEER_SIZE)
 
 static int serve_page(struct http_client_ctx* client, enum http_transaction_status status,
                       const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
@@ -47,6 +51,7 @@ static void refuse(struct http_response_ctx* response);
 static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
                         const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
 static void answer_logout(int socket, bool signed_in, struct http_response_ctx* response);
+static void report_logout(const char* peer);
 static void send_to_page(struct http_response_ctx* response);
 static void send_to_page_signed_out(struct http_response_ctx* response);
 
@@ -298,7 +303,7 @@ static void answer_logout(int socket, bool signed_in, struct http_response_ctx* 
     else if (session_end_all())
     {
         name_peer(socket, peer, sizeof(peer));
-        printk("logout from %s\n", peer);
+        report_logout(peer);
         send_to_page_signed_out(response);
     }
     else
@@ -306,6 +311,23 @@ static void answer_logout(int socket, bool signed_in, struct http_response_ctx* 
         response->status = HTTP_500_INTERNAL_SERVER_ERROR;
     }
     response->final_chunk = true;
+}
+
+/* Says on the console and to the collector that the sessions were ended.
+ * The server's thread is in kernel mode, so it logs to the logger itself. */
+static void report_logout(const char* peer)
+{
+    char text[LOGOUT_REPORT_SIZE];
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUTH,
+        .Severity = SOLIDSYSLOG_SEVERITY_INFORMATIONAL,
+        .MessageId = "LOGOUT",
+        .Msg = text,
+    };
+
+    snprintk(text, sizeof(text), "logout from %s", peer);
+    printk("%s\n", text);
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
 
 static void send_to_page(struct http_response_ctx* response)
