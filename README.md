@@ -104,6 +104,11 @@ the application holds no code that sets one up.
    the record is made on the thread's privileged stack, so `app/prj.conf`
    raises `CONFIG_PRIVILEGED_STACK_SIZE` from Zephyr's default.
 
+Every record carries the three structured data elements RFC 5424 defines.
+The logger adds `meta` itself. `origin` and `timeQuality` are two more
+switches in `app/prj.conf`, and for the second the logger asks the
+application whether its clock is synchronised, which `wall_clock.c` answers.
+
 The application already had the rest of what the logger needs from Zephyr:
 sockets, TLS, a hostname and the time of day. It gained one TLS context for
 the logger's connection.
@@ -199,10 +204,10 @@ logout from 10.0.2.2:53289
 The collector prints the record of each, and of the start before them:
 
 ```text
-mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-example example-device - START [meta sequenceId="1" sysUpTime="241"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-example example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"] login refused: user admin from 10.0.2.2:53283
-mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-example example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"] login accepted: user admin from 10.0.2.2:53284
-mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-example example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"] logout from 10.0.2.2:53289
+mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-example example-device - START [meta sequenceId="1" sysUpTime="241"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-example example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:53283
+mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-example example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53284
+mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-example example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53289
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
