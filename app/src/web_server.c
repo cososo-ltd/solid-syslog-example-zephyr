@@ -258,8 +258,9 @@ static void refuse(struct http_response_ctx* response)
 
 /* The button sends nothing after its headers, so the server's first call for
  * it, which is the one that has the headers, is also its last. A request that
- * does send more is not taken: it would hold the resource, and every other
- * browser out of it, for as long as it kept sending. */
+ * is not whole by then, or that has anything after its headers, is not taken:
+ * it would hold the resource, and every other browser out of it, for as long
+ * as it kept sending. */
 static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
                         const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data)
 {
@@ -267,17 +268,17 @@ static int serve_logout(struct http_client_ctx* client, enum http_transaction_st
 
     ARG_UNUSED(user_data);
 
-    if (request->data_len > 0)
+    if (is_over(status))
     {
-        result = -EMSGSIZE;
+        /* Nothing was kept to let go of. */
     }
-    else if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
+    else if ((status == HTTP_SERVER_REQUEST_DATA_FINAL) && (request->data_len == 0))
     {
         answer_logout(client->fd, is_signed_in(request), response);
     }
     else
     {
-        /* Over, with nothing kept to let go of. */
+        result = -EMSGSIZE;
     }
     return result;
 }
