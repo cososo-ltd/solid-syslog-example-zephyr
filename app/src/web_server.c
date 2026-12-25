@@ -4,8 +4,9 @@
  *   GET  /        the page
  *   POST /login   the login form; a login that is accepted is answered with a
  *                 session cookie and sent back to the page
- *   POST /logout  the button to sign out; the session is ended, and the
- *                 browser is told to drop its cookie and sent back to the page
+ *   POST /logout  the button to sign out; from a browser that is signed in
+ *                 the session is ended, and the browser is told to drop its
+ *                 cookie and sent back to the page
  */
 #include "web_server.h"
 
@@ -46,6 +47,7 @@ static void refuse(struct http_response_ctx* response);
 static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
                         const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
 static void answer_logout(int socket, bool signed_in, struct http_response_ctx* response);
+static void send_to_page(struct http_response_ctx* response);
 static void send_to_page_signed_out(struct http_response_ctx* response);
 
 static uint16_t port = CONFIG_EXAMPLE_HTTPS_PORT;
@@ -254,52 +256,70 @@ static void refuse(struct http_response_ctx* response)
     response->body_len = page_login_refused_length();
 }
 
-/* The server gives a request's headers to the first call only, and the button
- * sends nothing after them, so that call is usually the last as well. Whether
- * the browser is signed in is kept from the first call for a request that
- * does send more. */
+/* The button sends nothing after its headers, so the server's first call for
+ * it, which is the one that has the headers, is also its last. A request that
+ * does send more is not taken: it would hold the resource, and every other
+ * browser out of it, for as long as it kept sending. */
 static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
                         const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data)
 {
-    static bool signed_in;
+    int result = 0;
 
     ARG_UNUSED(user_data);
 
-    if (is_over(status))
+    if (request->data_len > 0)
     {
-        signed_in = false;
+        result = -EMSGSIZE;
+    }
+    else if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
+    {
+        answer_logout(client->fd, is_signed_in(request), response);
     }
     else
     {
-        signed_in = signed_in || is_signed_in(request);
-
-        if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
-        {
-            answer_logout(client->fd, signed_in, response);
-            signed_in = false;
-        }
+        /* Over, with nothing kept to let go of. */
     }
-    return 0;
+    return result;
 }
 
-/* Only a browser that is signed in ends the session: anyone can send the
- * request, and one sent without a session ends nobody's. */
+/* Only a browser that is signed in ends the session, and only it is told to
+ * drop its cookie: anyone can send the request, another site through a
+ * signed-in browser included, and one that comes without the session changes
+ * nothing. */
 static void answer_logout(int socket, bool signed_in, struct http_response_ctx* response)
 {
     char peer[LOGIN_PEER_SIZE];
 
-    if (signed_in)
+    if (!signed_in)
+    {
+        send_to_page(response);
+    }
+    else if (session_end_all())
     {
         name_peer(socket, peer, sizeof(peer));
-        session_end_all();
         printk("logout from %s\n", peer);
+        send_to_page_signed_out(response);
     }
-    send_to_page_signed_out(response);
+    else
+    {
+        response->status = HTTP_500_INTERNAL_SERVER_ERROR;
+    }
     response->final_chunk = true;
 }
 
-/* See Other, as a login is answered, and a cookie that has already expired,
- * which is how a browser is told to drop the one it holds. */
+static void send_to_page(struct http_response_ctx* response)
+{
+    static const struct http_header headers[] = {
+        {.name = "Location", .value = "/"},
+    };
+
+    response->status = HTTP_303_SEE_OTHER;
+    response->headers = headers;
+    response->header_count = ARRAY_SIZE(headers);
+}
+
+/* To the page as well, with a cookie that has already expired, which is how
+ * a browser is told to drop the one it holds. */
 static void send_to_page_signed_out(struct http_response_ctx* response)
 {
     static const struct http_header headers[] = {

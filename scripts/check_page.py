@@ -12,6 +12,7 @@ browser given certificates/ca.pem would, and then that:
   - signing out without a session ends nobody's
   - signing out tells the browser to drop the cookie, and the page fetched
     with that cookie afterwards offers the form
+  - a login after signing out is answered with a session cookie
 
 Under QEMU the device's page is at https://localhost:8443/, which is this
 script's default. For a board, give its address and the name its certificate
@@ -20,13 +21,13 @@ is for:
     python check_page.py
     python check_page.py --address 192.0.2.10 --port 443
 
---keep-session logs in once more, since signing out ended the session the
-checks made, and writes that session's cookie to a file. --with-session
-checks only that the page fetched with the cookie in that file is signed in,
-which is how to see that a session outlasts a restart of the device. It does so
-only where the device knew the time of day when the session was made and
-knows it again after the restart: --wait-for-time gives the device some
-seconds to learn it, and checks that it has.
+--keep-session writes the cookie of that last login to a file, since signing
+out ended the session of the one before. --with-session checks only that the
+page fetched with the cookie in that file is signed in, which is how to see
+that a session outlasts a restart of the device. It does so only where the
+device knew the time of day when the session was made and knows it again
+after the restart: --wait-for-time gives the device some seconds to learn it,
+and checks that it has.
 
 --wait gives a device that has only just started some seconds to begin
 answering before the checks are made.
@@ -123,7 +124,7 @@ def main():
     parser.add_argument("--port", type=int, default=8443, help="the port its page is on (default: %(default)s)")
     parser.add_argument("--name", default=DEVICE_NAME, help="the name its certificate is for (default: %(default)s)")
     parser.add_argument("--ca", default=AUTHORITY, help="the authority's certificate (default: %(default)s)")
-    parser.add_argument("--keep-session", metavar="FILE", help="log in once more and write its cookie to FILE")
+    parser.add_argument("--keep-session", metavar="FILE", help="write the last login's session cookie to FILE")
     parser.add_argument("--with-session", metavar="FILE", help="check only that the cookie in FILE is still signed in")
     parser.add_argument(
         "--wait", type=float, default=0, metavar="SECONDS", help="how long to give a device that is still starting"
@@ -147,9 +148,10 @@ def main():
         cookie = pathlib.Path(arguments.with_session).read_text(encoding="ascii").strip()
         checks += _checks_of_a_kept_session(device, cookie)
     else:
-        checks += _checks_of_the_login(device, arguments.name)
-        if arguments.keep_session:
-            _keep_a_session(device, arguments.keep_session)
+        login_checks, cookie = _checks_of_the_login(device, arguments.name)
+        checks += login_checks
+        if arguments.keep_session and cookie:
+            pathlib.Path(arguments.keep_session).write_text(cookie + "\n", encoding="ascii")
 
     for passed, what in checks:
         print(f"{'PASS' if passed else 'FAIL'}  {what}")
@@ -213,7 +215,8 @@ def _checks_of_the_login(device, name):
 
     answer = device.get(UNSIGNED_SESSION)
     checks.append((LOGIN_FORM in answer.page, "a cookie the device did not sign is not a session"))
-    return checks + _checks_of_signing_out(device, session)
+    signing_out_checks, session = _checks_of_signing_out(device, session)
+    return checks + signing_out_checks, session
 
 
 def _session_given(answer):
@@ -225,7 +228,8 @@ def _session_given(answer):
 def _checks_of_signing_out(device, session):
     answer = device.post_logout(UNSIGNED_SESSION)
     page = device.get(session).page
-    checks = [(answer.status == 303 and SIGNED_IN in page, "signing out without a session ends nobody's")]
+    untouched = answer.status == 303 and answer.cookie is None and SIGNED_IN in page
+    checks = [(untouched, "signing out without a session ends nobody's")]
 
     answer = device.post_logout(session)
     dropped = answer.status == 303 and answer.cookie is not None and "Max-Age=0" in answer.cookie
@@ -233,16 +237,12 @@ def _checks_of_signing_out(device, session):
 
     answer = device.get(session)
     checks.append((LOGIN_FORM in answer.page, "and the session it ended is not signed in"))
-    return checks
 
-
-def _keep_a_session(device, file):
-    """Signing out ended the session the checks made, so the one kept is
-    another login's. Nothing is written where the login is not answered with
-    a cookie."""
-    session = _session_given(device.post_login(USER, PASSWORD))
-    if session:
-        pathlib.Path(file).write_text(session + "\n", encoding="ascii")
+    answer = device.post_login(USER, PASSWORD)
+    session = _session_given(answer)
+    answered = answer.status == 303 and session is not None
+    checks.append((answered, "a login after signing out is answered with a session cookie"))
+    return checks, session
 
 
 def _checks_of_a_kept_session(device, cookie):

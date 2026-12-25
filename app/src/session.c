@@ -187,14 +187,16 @@ static uint32_t read_digits(const char* digits)
     return (uint32_t)strtoul(text, NULL, 16);
 }
 
-/* Where the key is destroyed and no other can be made, no session can be
- * signed or checked, and every login is refused until the device restarts
- * and makes one. */
-void session_end_all(void)
+/* The sessions end with the key they were signed under, so they have ended
+ * once it is destroyed, whether or not another is then made. Without
+ * another no session can be signed, and every login is refused until the
+ * device restarts and makes one. */
+bool session_end_all(void)
 {
     psa_status_t status = psa_destroy_key(SESSION_KEY_ID);
+    bool ended = status == PSA_SUCCESS;
 
-    if (status == PSA_SUCCESS)
+    if (ended)
     {
         status = make_key();
     }
@@ -203,4 +205,5 @@ void session_end_all(void)
     {
         printk("the session key was not replaced: %d\n", (int)status);
     }
+    return ended;
 }

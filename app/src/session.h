@@ -26,7 +26,8 @@ bool session_issue(char* token, size_t size);
 bool session_is_valid(const char* text);
 
 /* Ends every session there is, by replacing the key they were signed under.
- * The device has one user, so every session is that user's. */
-void session_end_all(void);
+ * The device has one user, so every session is that user's. False where they
+ * were not ended. */
+bool session_end_all(void);
 
 #endif /* SESSION_H */
