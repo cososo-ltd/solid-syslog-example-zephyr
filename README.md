@@ -13,8 +13,9 @@ It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 The page says which device it is, the time, how long it has been up and how
 many times it has started, and offers a login. A login that is accepted is
 answered with a session cookie, and the page then says the browser is signed
-in. A session lasts fifteen minutes. On a device that knows the time it
-outlasts a restart, and on one that does not it ends with the restart.
+in and offers a button to sign out. A session lasts fifteen minutes unless it
+is signed out of first. On a device that knows the time it outlasts a
+restart, and on one that does not it ends with the restart.
 
 Each thing it does uses a part of Zephyr:
 
@@ -85,18 +86,19 @@ QEMU passes port 8443 of the PC to the device, so the page is at
 the certificate, unless it is given `certificates/ca.pem` to trust. The user
 is `admin` and the password is `example-only`.
 
-From a second terminal, this fetches the page and tries the login, checking
-the certificate as it goes:
+From a second terminal, this fetches the page, tries the login and signs out,
+checking the certificate as it goes:
 
 ```sh
 python scripts/check_page.py
 ```
 
-Each login shows on the console, with where it came from:
+Each login and each sign-out shows on the console, with where it came from:
 
 ```text
 login refused: user admin from 10.0.2.2:53283
 login accepted: user admin from 10.0.2.2:53284
+logout from 10.0.2.2:53289
 ```
 
 Ctrl+A then X stops QEMU.
@@ -154,7 +156,7 @@ workspace's virtual environment is active.
 | `app/src/` | the application |
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
-| `scripts/check_page.py` | fetches the page and tries the login |
+| `scripts/check_page.py` | fetches the page, tries the login and signs out |
 | `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page before and after a restart |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, for the steps that add SolidSyslog |
@@ -166,6 +168,8 @@ They keep the example small, and none of them suits a product.
 - Every device built from one run of `make_certificates.py` has the same
   certificate, and its private key is in the image.
 - There is one user, with the password in the source.
+- Signing out ends every session, and not only the browser's own: the device
+  keeps no list of sessions to strike one from.
 - Under QEMU, random numbers come from Zephyr's generator for tests, and the
   flash is a file on the PC. The build warns of the first.
 - Secure storage encrypts what it keeps under a key that whoever holds the

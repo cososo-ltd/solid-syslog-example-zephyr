@@ -1,9 +1,11 @@
 /* The device's HTTPS server: one service on Zephyr's HTTP server, which
- * proves itself with the device's certificate, and two resources on it.
+ * proves itself with the device's certificate, and three resources on it.
  *
  *   GET  /        the page
  *   POST /login   the login form; a login that is accepted is answered with a
  *                 session cookie and sent back to the page
+ *   POST /logout  the button to sign out; the session is ended, and the
+ *                 browser is told to drop its cookie and sent back to the page
  */
 #include "web_server.h"
 
@@ -28,6 +30,7 @@
 #define COOKIE_NAME "session="
 #define COOKIE_ATTRIBUTES "; Path=/; Secure; HttpOnly; SameSite=Strict"
 #define COOKIE_SIZE (sizeof(COOKIE_NAME) + SESSION_TOKEN_SIZE + sizeof(COOKIE_ATTRIBUTES))
+#define COOKIE_DROPPED COOKIE_NAME COOKIE_ATTRIBUTES "; Max-Age=0"
 
 static int serve_page(struct http_client_ctx* client, enum http_transaction_status status,
                       const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
@@ -40,6 +43,10 @@ static void answer_login(int socket, const char* form, size_t length, struct htt
 static void name_peer(int socket, char* text, size_t size);
 static void send_to_page_signed_in(struct http_response_ctx* response, const char* token);
 static void refuse(struct http_response_ctx* response);
+static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
+                        const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
+static void answer_logout(int socket, bool signed_in, struct http_response_ctx* response);
+static void send_to_page_signed_out(struct http_response_ctx* response);
 
 static uint16_t port = CONFIG_EXAMPLE_HTTPS_PORT;
 static const sec_tag_t identity[] = {CREDENTIALS_DEVICE_TAG};
@@ -70,8 +77,19 @@ static struct http_resource_detail_dynamic login_detail = {
     .cb = serve_login,
 };
 
+static struct http_resource_detail_dynamic logout_detail = {
+    .common =
+        {
+            .type = HTTP_RESOURCE_TYPE_DYNAMIC,
+            .bitmask_of_supported_http_methods = BIT(HTTP_POST),
+            .content_type = "text/html",
+        },
+    .cb = serve_logout,
+};
+
 HTTP_RESOURCE_DEFINE(page_resource, example_service, "/", &page_detail);
 HTTP_RESOURCE_DEFINE(login_resource, example_service, "/login", &login_detail);
+HTTP_RESOURCE_DEFINE(logout_resource, example_service, "/logout", &logout_detail);
 
 void web_server_start(void)
 {
@@ -234,4 +252,62 @@ static void refuse(struct http_response_ctx* response)
     response->status = HTTP_401_UNAUTHORIZED;
     response->body = (const uint8_t*) page_login_refused;
     response->body_len = page_login_refused_length();
+}
+
+/* The server gives a request's headers to the first call only, and the button
+ * sends nothing after them, so that call is usually the last as well. Whether
+ * the browser is signed in is kept from the first call for a request that
+ * does send more. */
+static int serve_logout(struct http_client_ctx* client, enum http_transaction_status status,
+                        const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data)
+{
+    static bool signed_in;
+
+    ARG_UNUSED(user_data);
+
+    if (is_over(status))
+    {
+        signed_in = false;
+    }
+    else
+    {
+        signed_in = signed_in || is_signed_in(request);
+
+        if (status == HTTP_SERVER_REQUEST_DATA_FINAL)
+        {
+            answer_logout(client->fd, signed_in, response);
+            signed_in = false;
+        }
+    }
+    return 0;
+}
+
+/* Only a browser that is signed in ends the session: anyone can send the
+ * request, and one sent without a session ends nobody's. */
+static void answer_logout(int socket, bool signed_in, struct http_response_ctx* response)
+{
+    char peer[LOGIN_PEER_SIZE];
+
+    if (signed_in)
+    {
+        name_peer(socket, peer, sizeof(peer));
+        session_end_all();
+        printk("logout from %s\n", peer);
+    }
+    send_to_page_signed_out(response);
+    response->final_chunk = true;
+}
+
+/* See Other, as a login is answered, and a cookie that has already expired,
+ * which is how a browser is told to drop the one it holds. */
+static void send_to_page_signed_out(struct http_response_ctx* response)
+{
+    static const struct http_header headers[] = {
+        {.name = "Location", .value = "/"},
+        {.name = "Set-Cookie", .value = COOKIE_DROPPED},
+    };
+
+    response->status = HTTP_303_SEE_OTHER;
+    response->headers = headers;
+    response->header_count = ARRAY_SIZE(headers);
 }
