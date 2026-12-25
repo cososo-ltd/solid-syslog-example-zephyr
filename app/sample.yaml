@@ -1,8 +1,9 @@
 sample:
   name: Example device
 common:
-  # Twister reads the console, and nothing fetches the page. The scenario
-  # passes when the image starts and says it has started its server.
+  # Twister reads the console. Nothing fetches the page, and no collector is
+  # there for the records. The scenario passes when the image starts and says
+  # it has started its server.
   harness: console
   harness_config:
     type: one_line
@@ -13,7 +14,7 @@ tests:
   # which is mps2/an385. Its build takes the device's certificate and private
   # key, which certificates/make_certificates.py makes and the repository does
   # not hold.
-  example.base:
+  example.device:
     platform_allow:
       - mps2/an385
       - nucleo_f767zi
