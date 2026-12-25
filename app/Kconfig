@@ -10,4 +10,17 @@ config EXAMPLE_HTTPS_PORT
 	help
 	  The TCP port the device's HTTPS server listens on.
 
+config EXAMPLE_COLLECTOR_HOST
+	string "Collector the device sends its records to"
+	default ""
+	help
+	  The syslog collector's name or numeric address, which main() gives
+	  to the logger. Where the collector is depends on the network the
+	  board is on, so each board's file under boards/ sets it. Left
+	  empty, the logger holds its records and sends none.
+
+	  This suits an example, whose collector is the PC beside the board.
+	  A product's collector is chosen where the device is installed, so a
+	  product reads it from its own settings and not from its build.
+
 source "Kconfig.zephyr"
