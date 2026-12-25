@@ -30,8 +30,8 @@ Each thing it does uses a part of Zephyr:
 | checks a login | a thread in user mode |
 | says why it restarted | the hardware information driver |
 
-`app/prj.conf` turns each of these on and says why, and sizes the stacks from
-what was measured.
+`app/prj.conf` turns each of these on and says why, and sizes the stacks and
+the network's buffers from what was measured.
 
 ## Set up
 
