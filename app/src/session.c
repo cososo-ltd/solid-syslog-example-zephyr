@@ -7,7 +7,11 @@
  * A device that knows the time of day ends a session by it, and such a
  * session outlasts a restart, since the key does. A device that does not yet
  * know the time ends the session by how long it has been up, and that session
- * belongs to the start it was made in, which the token names. */
+ * belongs to the start it was made in, which the token names.
+ *
+ * With no list of sessions there is no striking one off it. Signing out
+ * replaces the key instead, which ends every session at once: the device has
+ * one user, so they are all that user's. */
 #include "session.h"
 
 #include <stdint.h>
@@ -42,7 +46,7 @@
 #define SEPARATOR '.'
 
 static bool key_is_held(void);
-static void make_key(void);
+static psa_status_t make_key(void);
 static void write_claim(char* token, size_t size);
 static bool has_token_shape(const char* text);
 static bool is_signed_by_this_device(const char* text);
@@ -60,7 +64,15 @@ void session_start(void)
 
     if (!key_is_held())
     {
-        make_key();
+        status = make_key();
+        if (status == PSA_SUCCESS)
+        {
+            printk("made the session key\n");
+        }
+        else
+        {
+            printk("the session key was not made: %d\n", (int)status);
+        }
     }
 }
 
@@ -75,11 +87,10 @@ static bool key_is_held(void)
 
 /* A persistent key, which PSA keeps in Zephyr's secure storage, and which may
  * make and check an HMAC-SHA256 and nothing else. */
-static void make_key(void)
+static psa_status_t make_key(void)
 {
     psa_key_attributes_t attributes = PSA_KEY_ATTRIBUTES_INIT;
     psa_key_id_t key = PSA_KEY_ID_NULL;
-    psa_status_t status;
 
     psa_set_key_lifetime(&attributes, PSA_KEY_LIFETIME_PERSISTENT);
     psa_set_key_id(&attributes, SESSION_KEY_ID);
@@ -88,15 +99,7 @@ static void make_key(void)
     psa_set_key_algorithm(&attributes, SESSION_ALGORITHM);
     psa_set_key_usage_flags(&attributes, PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_VERIFY_MESSAGE);
 
-    status = psa_generate_key(&attributes, &key);
-    if (status == PSA_SUCCESS)
-    {
-        printk("made the session key\n");
-    }
-    else
-    {
-        printk("the session key was not made: %d\n", (int)status);
-    }
+    return psa_generate_key(&attributes, &key);
 }
 
 bool session_issue(char* token, size_t size)
@@ -182,4 +185,25 @@ static uint32_t read_digits(const char* digits)
 
     memcpy(text, digits, FIELD_DIGITS);
     return (uint32_t)strtoul(text, NULL, 16);
+}
+
+/* The sessions end with the key they were signed under, so they have ended
+ * once it is destroyed, whether or not another is then made. Without
+ * another no session can be signed, and every login is refused until the
+ * device restarts and makes one. */
+bool session_end_all(void)
+{
+    psa_status_t status = psa_destroy_key(SESSION_KEY_ID);
+    bool ended = status == PSA_SUCCESS;
+
+    if (ended)
+    {
+        status = make_key();
+    }
+
+    if (status != PSA_SUCCESS)
+    {
+        printk("the session key was not replaced: %d\n", (int)status);
+    }
+    return ended;
 }

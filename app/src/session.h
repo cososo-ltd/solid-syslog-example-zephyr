@@ -25,4 +25,9 @@ bool session_issue(char* token, size_t size);
  * made before then ends by uptime, and with the start it was made in. */
 bool session_is_valid(const char* text);
 
+/* Ends every session there is, by replacing the key they were signed under.
+ * The device has one user, so every session is that user's. False where they
+ * were not ended. */
+bool session_end_all(void);
+
 #endif /* SESSION_H */

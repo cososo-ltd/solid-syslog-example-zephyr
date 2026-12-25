@@ -21,7 +21,8 @@
     "</table>"
 #define PAGE_TAIL "</body></html>"
 
-static const char signed_in_part[] = "<p>Signed in.</p>";
+static const char signed_in_part[] = "<p>Signed in.</p>"
+                                     "<form method=\"post\" action=\"/logout\"><button>Sign out</button></form>";
 static const char login_form_part[] = "<form method=\"post\" action=\"/login\">"
                                       "<label>User <input name=\"user\"></label> "
                                       "<label>Password <input name=\"password\" type=\"password\"></label> "
