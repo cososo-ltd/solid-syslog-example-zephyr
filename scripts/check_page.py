@@ -43,6 +43,8 @@ import ssl
 import sys
 import time
 
+import app_version
+
 HERE = pathlib.Path(__file__).resolve().parent
 AUTHORITY = HERE.parent / "certificates" / "ca.pem"
 # CONFIG_NET_HOSTNAME in app/boards/mps2_an385.conf, which the device's
@@ -59,6 +61,8 @@ SECONDS_TO_WAIT = 20
 SECONDS_BETWEEN_TRIES = 0.5
 # The row of the page that shows the time, from app/src/page.c.
 TIME_ROW = re.compile(r"<th>Time</th><td>([^<]*)</td>")
+# The row that shows the application's version, from the same file.
+VERSION_ROW = re.compile(r"<th>Version</th><td>([^<]*)</td>")
 # The login form, and what the page says in its place to a browser that is
 # signed in, from the same file.
 LOGIN_FORM = 'action="/login"'
@@ -195,10 +199,18 @@ def _time_shown(page):
     return row.group(1).strip() if row else ""
 
 
+def _version_shown(page):
+    """What the page's Version row holds, or nothing where the page has no
+    such row."""
+    row = VERSION_ROW.search(page)
+    return row.group(1).strip() if row else ""
+
+
 def _checks_of_the_login(device, name):
     answer = device.get()
     checks = [
         (answer.status == 200 and name in answer.page, "the page names the device"),
+        (_version_shown(answer.page) == app_version.stated(), "the page shows the version app/VERSION states"),
         (LOGIN_FORM in answer.page, "the page offers the login form"),
     ]
 

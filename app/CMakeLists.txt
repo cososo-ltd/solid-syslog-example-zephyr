@@ -6,6 +6,7 @@ project(example_device LANGUAGES C)
 target_sources(app PRIVATE
   src/main.c
   src/boot_count.c
+  src/collector.c
   src/credentials.c
   src/crypto_locks.c
   src/login.c

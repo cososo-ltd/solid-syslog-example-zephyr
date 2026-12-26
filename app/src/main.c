@@ -11,6 +11,7 @@
 #include "SolidSyslogZephyrLogger.h"
 
 #include "boot_count.h"
+#include "collector.h"
 #include "credentials.h"
 #include "login.h"
 #include "reset_cause.h"
@@ -36,7 +37,7 @@ int main(void)
      * its key. */
     credentials_register();
     store_key_provide();
-    SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
+    collector_name();
     log_the_start(start);
 
     session_start();

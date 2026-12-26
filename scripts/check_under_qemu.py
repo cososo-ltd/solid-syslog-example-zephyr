@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 
+import app_version
 import sntp_responder
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -145,7 +146,8 @@ def _start_with_the_collector(build, cookie, waiting):
         status = _check_page(["--with-session", str(cookie)])
         kept = _records_arrived(waiting, collecting, ", kept through the restart")
         sent = _records_arrived(_events(console), collecting, "")
-        return status if kept and sent else 1
+        versioned = _records_carry_the_version(collecting)
+        return status if kept and sent and versioned else 1
 
     try:
         status = _run_and_check(build, 2, checks)
@@ -238,6 +240,17 @@ def _records_arrived(events, collecting, which):
         print(f"{'PASS' if arrived else 'FAIL'}  the collector received{which}: {event}", flush=True)
         all_arrived = all_arrived and arrived
     return all_arrived
+
+
+def _records_carry_the_version(collecting):
+    """Whether every record the collector has says, in its origin element,
+    the version app/VERSION states. Nothing tells the logger that version: it
+    reads the file the page's version comes from."""
+    version = f'swVersion="{app_version.stated()}"'
+    records = [text for _, text in list(collecting.messages)]
+    carried = bool(records) and all(version in text for text in records)
+    print(f"{'PASS' if carried else 'FAIL'}  the records carry the version app/VERSION states", flush=True)
+    return carried
 
 
 def _stop(build, west):

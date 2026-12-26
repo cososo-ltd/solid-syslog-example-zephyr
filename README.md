@@ -11,8 +11,8 @@ It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 
 ## What the application does
 
-The page says which device it is, the time, how long it has been up and how
-many times it has started, and offers a login. A login that is accepted is
+The page says which device it is, its version, the time, how long it has
+been up and how many times it has started, and offers a login. A login that is accepted is
 answered with a session cookie, and the page then says the browser is signed
 in and offers a button to sign out. A session lasts fifteen minutes unless it
 is signed out of first. On a device that knows the time it outlasts a
@@ -46,7 +46,7 @@ the application holds no code that sets one up.
    ```yaml
    - name: solid-syslog
      remote: cososo-ltd
-     revision: a4084ff15cd214e7adc771033c0ce87fe5c7e980
+     revision: 5d8945b3e4ca90ae20eb830fda36bdc775f316d4
      path: modules/lib/solid-syslog
    ```
 
@@ -69,13 +69,29 @@ the application holds no code that sets one up.
    registers one more: the certificate of the authority that issued the
    collector's.
 
-3. **`main()` names the collector**, once the credentials are registered. The
-   logger takes records from the first call and holds them until it is told
-   where they go:
+3. **The application answers where the collector is.** The logger keeps no
+   copy of the application's settings. It asks, by calling two functions the
+   application defines, and `collector.c` answers. The logger takes records
+   from the first call and holds them while the host it is given is empty,
+   which is until `main()` has registered the credentials:
 
    ```c
-   SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
+   void SolidSyslogZephyrLogger_GetCollector(struct SolidSyslogZephyrLoggerCollector* collector)
+   {
+       if (atomic_get(&collector_is_named) != 0)
+       {
+           snprintk(collector->Host, sizeof(collector->Host), "%s", CONFIG_EXAMPLE_COLLECTOR_HOST);
+       }
+   }
+
+   uint32_t SolidSyslogZephyrLogger_GetCollectorVersion(void)
+   {
+       return (uint32_t)atomic_get(&collector_is_named);
+   }
    ```
+
+   The logger asks for the second before each record it sends, and for the
+   first only when that number has moved.
 
 4. **Code in kernel mode logs to the logger.** `main()` logs the start, and
    the server's thread logs a sign-out. The call makes the record and returns,
@@ -126,14 +142,17 @@ the application holds no code that sets one up.
    ```
 
    The key is one the device makes at its first start, which PSA Crypto
-   keeps under that id. `store_key.c` makes it, and then tells the logger
-   that its store can be used:
+   keeps under that id. `store_key.c` makes it, and answers the logger when
+   it asks whether its store can be used:
 
    ```c
-   SolidSyslogZephyrLogger_SetStoreReady(status == PSA_SUCCESS);
+   bool SolidSyslogZephyrLogger_IsStoreReady(void)
+   {
+       return atomic_get(&store_key_is_there) != 0;
+   }
    ```
 
-   Until it is told so the logger sends nothing: a store that encrypts its
+   Until the answer is yes the logger sends nothing: a store that encrypts its
    records does not pass them on without their key. A device that cannot
    make its key says so on its console, and its records stay in the logger's
    buffer in RAM, which is sized for eight of the longest and keeps the
@@ -143,6 +162,11 @@ Every record carries the three structured data elements RFC 5424 defines.
 The logger adds `meta` itself. `origin` and `timeQuality` are two more
 switches in `app/prj.conf`, and for the second the logger asks the
 application whether its clock is synchronised, which `wall_clock.c` answers.
+
+The version in `origin` is the application's own. `app/VERSION` states it
+once, where Zephyr expects an application's version. The page shows it from
+`<zephyr/app_version.h>`, and the logger sends the same one as `swVersion`.
+Nothing in `app/prj.conf` repeats it.
 
 The application already had the rest of what the logger needs from Zephyr:
 sockets, TLS, a hostname, the time of day, the flash map, and PSA Crypto with
@@ -357,6 +381,7 @@ workspace's virtual environment is active.
 | Path | Holds |
 | --- | --- |
 | `west.yml` | the workspace: Zephyr and the modules the application builds against |
+| `app/VERSION` | the application's version, which the page shows and its records carry |
 | `app/prj.conf` | what the application turns on in Zephyr, and why |
 | `app/boards/` | what differs by board: its name and addresses, and the flash and its partitions |
 | `app/src/` | the application |
@@ -365,6 +390,7 @@ workspace's virtual environment is active.
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login and signs out |
 | `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, and that records made with no collector wait encrypted on the flash and are sent after a restart |
+| `scripts/app_version.py` | reads `app/VERSION`, for the two checks above |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, which prints the records the device sends |
 
