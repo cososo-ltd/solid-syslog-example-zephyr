@@ -1,6 +1,7 @@
 /* The device's one page, written out afresh for each request. */
 #include "page.h"
 
+#include <zephyr/app_version.h>
 #include <zephyr/kernel.h>
 #include <zephyr/net/hostname.h>
 #include <zephyr/sys/printk.h>
@@ -14,6 +15,7 @@
 #define PAGE_HEAD "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>%s</title></head><body>"
 #define PAGE_STATUS                                                                                                    \
     "<h1>%s</h1><table>"                                                                                               \
+    "<tr><th>Version</th><td>%s</td></tr>"                                                                             \
     "<tr><th>Board</th><td>%s</td></tr>"                                                                               \
     "<tr><th>Time</th><td>%s</td></tr>"                                                                                \
     "<tr><th>Up for</th><td>%lld s</td></tr>"                                                                          \
@@ -39,7 +41,8 @@ size_t page_render(char* html, size_t size, bool signed_in)
     int length;
 
     wall_clock_text(time_text, sizeof(time_text));
-    length = snprintk(html, size, PAGE_HEAD PAGE_STATUS "%s" PAGE_TAIL, hostname, hostname, CONFIG_BOARD_TARGET,
+    length = snprintk(html, size, PAGE_HEAD PAGE_STATUS "%s" PAGE_TAIL, hostname, hostname, APP_VERSION_STRING,
+                      CONFIG_BOARD_TARGET,
                       time_text, k_uptime_get() / MSEC_PER_SEC, (unsigned int)boot_count(),
                       signed_in ? signed_in_part : login_form_part);
 
