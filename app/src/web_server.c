@@ -75,7 +75,8 @@ static void send_to_page(struct http_response_ctx* response);
 static void send_to_page_signed_out(struct http_response_ctx* response);
 static int serve_settings(struct http_client_ctx* client, enum http_transaction_status status,
                           const struct http_request_ctx* request, struct http_response_ctx* response, void* user_data);
-static void answer_settings(int socket, bool signed_in, const char* form, struct http_response_ctx* response);
+static void answer_settings(int socket, bool signed_in, const char* form, size_t length,
+                            struct http_response_ctx* response);
 static void name_user_and_peer(int socket, char* text, size_t size);
 static void answer_change(enum device_settings_answer answer, struct http_response_ctx* response);
 static int serve_restore(struct http_client_ctx* client, enum http_transaction_status status,
@@ -437,7 +438,7 @@ static int serve_settings(struct http_client_ctx* client, enum http_transaction_
     if (result > 0)
     {
         form.text[form.length] = '\0';
-        answer_settings(client->fd, signed_in, form.text, response);
+        answer_settings(client->fd, signed_in, form.text, form.length, response);
         form.length = 0;
     }
 
@@ -450,19 +451,26 @@ static int serve_settings(struct http_client_ctx* client, enum http_transaction_
 }
 
 /* The form is read only from a browser that is signed in: anyone can send
- * the request, and one that comes without the session changes nothing. */
-static void answer_settings(int socket, bool signed_in, const char* form, struct http_response_ctx* response)
+ * the request, and one that comes without the session changes nothing. A
+ * form with a zero byte in it would be read as ending there, so it is
+ * refused whole. */
+static void answer_settings(int socket, bool signed_in, const char* form, size_t length,
+                            struct http_response_ctx* response)
 {
     char by[USER_AND_PEER_SIZE];
 
-    if (signed_in)
+    if (!signed_in)
     {
-        name_user_and_peer(socket, by, sizeof(by));
-        answer_change(device_settings_change(form, by), response);
+        answer_with(response, HTTP_403_FORBIDDEN, page_not_signed_in, page_not_signed_in_length());
+    }
+    else if (strlen(form) != length)
+    {
+        answer_with(response, HTTP_400_BAD_REQUEST, page_setting_refused, page_setting_refused_length());
     }
     else
     {
-        answer_with(response, HTTP_403_FORBIDDEN, page_not_signed_in, page_not_signed_in_length());
+        name_user_and_peer(socket, by, sizeof(by));
+        answer_change(device_settings_change(form, by), response);
     }
     response->final_chunk = true;
 }

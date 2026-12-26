@@ -15,6 +15,7 @@
 
 #define KEY_PREFIX "example/setting/"
 #define KEY_SIZE (sizeof(KEY_PREFIX) + 16)
+#define LOCATION_LONGEST 32
 
 struct setting
 {
@@ -43,10 +44,13 @@ static const struct setting settings[DEVICE_SETTING_COUNT] = {
             .label = "Location",
             .name = "location",
             .built = CONFIG_EXAMPLE_LOCATION,
-            .longest = 32,
+            .longest = LOCATION_LONGEST,
             .takes = is_printable,
         },
 };
+
+BUILD_ASSERT(sizeof(CONFIG_EXAMPLE_LOCATION) <= (LOCATION_LONGEST + 1),
+             "CONFIG_EXAMPLE_LOCATION is longer than the location may be");
 
 /* The page reads the settings on the server's thread while another thread
  * may be reading them too, so each reader and each change takes the lock. */
