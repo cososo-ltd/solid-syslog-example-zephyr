@@ -19,6 +19,8 @@
 #include "SolidSyslogZephyrChannel.h"
 #include "SolidSyslogZephyrLogger.h"
 
+#include "form.h"
+
 /* 760 bytes measured. */
 #define LOGIN_STACK_SIZE 2048
 #define LOGIN_PRIORITY K_PRIO_PREEMPT(8)
@@ -30,7 +32,7 @@
 
 /* An example's shortcut: one user, with the password in the source. A product
  * keeps a salted hash of each password, and keeps it out of the image. */
-static const char expected_user[LOGIN_FIELD_SIZE] = "admin";
+static const char expected_user[LOGIN_FIELD_SIZE] = LOGIN_USER;
 static const char expected_password[LOGIN_FIELD_SIZE] = "example-only";
 
 struct attempt
@@ -50,7 +52,6 @@ struct answer
 static bool wait_for_answer(uint32_t number);
 static void serve(void* unused1, void* unused2, void* unused3);
 static void read_field(const char* form, const char* name, char* value);
-static const char* find_field(const char* form, const char* name);
 static bool is_accepted(const char* user, const char* password);
 static bool is_same(const char* given, const char* expected);
 static void report(bool accepted, const char* user, const char* peer);
@@ -147,8 +148,8 @@ static void serve(void* unused1, void* unused2, void* unused3)
  * browser encodes. */
 static void read_field(const char* form, const char* name, char* value)
 {
-    const char* from = find_field(form, name);
-    size_t length = strcspn(from, "&");
+    const char* from = form_field(form, name);
+    size_t length = (from != NULL) ? strcspn(from, "&") : 0;
 
     memset(value, 0, LOGIN_FIELD_SIZE);
     if (length < LOGIN_FIELD_SIZE)
@@ -158,29 +159,6 @@ static void read_field(const char* form, const char* name, char* value)
             value[i] = isgraph((unsigned char)from[i]) ? from[i] : '?';
         }
     }
-}
-
-/* Where the named field's value starts in the form, or the form's end where
- * the field is not there. */
-static const char* find_field(const char* form, const char* name)
-{
-    size_t name_length = strlen(name);
-    const char* field = form;
-    const char* value = NULL;
-
-    while ((value == NULL) && (*field != '\0'))
-    {
-        if ((strncmp(field, name, name_length) == 0) && (field[name_length] == '='))
-        {
-            value = &field[name_length + 1];
-        }
-        else
-        {
-            field += strcspn(field, "&");
-            field += (*field == '&') ? 1 : 0;
-        }
-    }
-    return (value != NULL) ? value : field;
 }
 
 /* Both are compared whichever is wrong, so that a refusal takes as long for a
