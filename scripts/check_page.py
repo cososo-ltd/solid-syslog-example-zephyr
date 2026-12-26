@@ -15,6 +15,9 @@ browser given certificates/ca.pem would, and then that:
   - a setting too long to take is refused, and changes nothing
   - restoring the settings is refused without a session, and with it
     returns them to the build's values
+  - the collector's settings are shown only to a browser that is signed in
+  - a collector port that is not a port, or a host with a character no name
+    has, is refused, and no setting sent with it is changed
   - signing out without a session ends nobody's
   - signing out tells the browser to drop the cookie, and the page fetched
     with that cookie afterwards offers the form
@@ -38,6 +41,9 @@ device some seconds to learn it, and checks that it has.
 
 --wait gives a device that has only just started some seconds to begin
 answering before the checks are made.
+
+No check here moves the collector: the device's records would follow it.
+check_under_qemu.py does, with a second collector for them to go to.
 """
 
 import argparse
@@ -82,6 +88,12 @@ LOCATION_LONGEST = 32
 # its own, and the one left for a restart to keep.
 LOCATION_TYPED = "Plant room 2 <west> & 'up'"
 LOCATION_TO_KEEP = "Kept through a restart"
+# The fields of the settings form that say where the collector is, from the
+# same file, and ports and a host it does not take.
+COLLECTOR_HOST = "collector-host"
+COLLECTOR_PORT = "collector-port"
+NOT_PORTS = ("0", "65536", "syslog", "")
+NOT_A_HOST = "collector example"
 # The login form, and what the page says in its place to a browser that is
 # signed in, from the same file.
 LOGIN_FORM = 'action="/login"'
@@ -239,6 +251,13 @@ def _location_shown(page):
     return html.unescape(row.group(1)) if row else ""
 
 
+def _setting_shown(page, name):
+    """What the settings form holds for the named setting, or None where the
+    page has no such field."""
+    field = re.search(rf'<input name="{name}"[^>]*value="([^"]*)"', page)
+    return html.unescape(field.group(1)) if field else None
+
+
 def _checks_of_the_login(device, name):
     answer = device.get()
     checks = [
@@ -289,7 +308,36 @@ def _checks_of_the_settings(device, session):
     answer = device.post_restore(session)
     restored = answer.status == 303 and _location_shown(device.get().page) == LOCATION_BUILT
     checks.append((restored, "restoring the settings returns them to the build's values"))
+    return checks + _checks_of_the_collector_settings(device, session)
+
+
+def _checks_of_the_collector_settings(device, session):
+    """What the device refuses, with the location at the build's value. Each
+    refused form asks for a new location as well, which must not be taken."""
+    before = _collector_shown(device.get(session).page)
+    shown = None not in before and _collector_shown(device.get().page) == (None, None)
+    checks = [(shown, "the collector's settings are shown only to a browser that is signed in")]
+
+    refused = True
+    for port in NOT_PORTS:
+        answer = device.post_settings({"location": LOCATION_TYPED, COLLECTOR_PORT: port}, session)
+        refused = refused and answer.status == 400 and _settings_are(device, session, before)
+    checks.append((refused, "a collector port that is not a port is refused, and no setting sent with it is changed"))
+
+    answer = device.post_settings({"location": LOCATION_TYPED, COLLECTOR_HOST: NOT_A_HOST}, session)
+    refused = answer.status == 400 and _settings_are(device, session, before)
+    checks.append((refused, "a collector host with a character no name has is refused, and changes nothing"))
     return checks
+
+
+def _collector_shown(page):
+    return _setting_shown(page, COLLECTOR_HOST), _setting_shown(page, COLLECTOR_PORT)
+
+
+def _settings_are(device, session, collector):
+    """Whether the collector is as given, and the location the build's."""
+    page = device.get(session).page
+    return _collector_shown(page) == collector and _location_shown(page) == LOCATION_BUILT
 
 
 def _checks_of_leaving_a_setting(device, session):

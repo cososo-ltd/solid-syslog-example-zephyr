@@ -16,14 +16,20 @@ directory, and is printed.
 The script is the device's collector as well, at the second start only. The
 first start has no collector to send to, so its records wait in the logger's
 store on the flash: one for each event the console shows, which are the
-start, each login and each sign-out. After the power cut the script reads the
-flash, a file in the build directory, and checks that it shows none of those
-events' text, which shows that the records wait there encrypted. At the second
-start it listens for syslog over mutual TLS as collector/collector.py does,
-with the certificates certificates/make_certificates.py made, on the port the
-image sends to, and checks that a record reaches it for each event of both
-starts. A collector already running on this PC has the port, and would be sent
-the first start's records, so stop it first.
+start, each login, each change of a setting and each sign-out. After the
+power cut the script reads the flash, a file in the build directory, and
+checks that it shows none of those events' text, which shows that the records
+wait there encrypted.
+
+At the second start there is still no collector where the image sends, and
+the script listens for syslog over mutual TLS, as collector/collector.py
+does with the certificates certificates/make_certificates.py made, on another
+port. It changes the device's collector port on its page to that one, and
+checks that the record of the change arrives there, and a record for each
+event of both starts, which had all been waiting. Then it listens on the port
+the image was built to send to, restores the settings, and checks that the
+record of that change arrives there. A collector already running on this PC
+has that port, and would be sent the records, so stop it first.
 
 While it runs, the script answers SNTP questions itself with this PC's time,
 as sntp_responder.py does. An image built to ask the PC for the time, with
@@ -43,11 +49,12 @@ import threading
 import time
 
 import app_version
+import check_page
 import sntp_responder
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
-from collector import Collector  # noqa: E402
+from collector import DEFAULT_TLS_PORT, Collector  # noqa: E402
 
 CERTIFICATES = HERE.parent / "certificates"
 STARTED = "https server started on port"
@@ -63,7 +70,11 @@ SECONDS_BETWEEN_LOOKS = 0.5
 FLASH = "example-flash.img"
 
 # The console's lines that the device also sends as records.
-EVENT = re.compile(r"started on |login accepted: |login refused: |logout from ")
+EVENT = re.compile(r"started on |login accepted: |login refused: |logout from |setting changed by ")
+
+# The port of the collector the device is moved to. QEMU's user-mode network
+# puts it, as it puts the first, at the address the device already sends to.
+OTHER_PORT = DEFAULT_TLS_PORT + 1
 
 
 def main():
@@ -136,39 +147,73 @@ def _flash_hides(build, events):
 
 
 def _start_with_the_collector(build, cookie, waiting):
-    """The second start: 0 if the cookie is still a session, and the
-    collector received the records that waited and this start's own."""
+    """The second start: 0 if the cookie is still a session, and the device's
+    records followed its collector to another port and back."""
     try:
-        collecting = _collect()
+        other = _collect(OTHER_PORT)
     except OSError as error:
         print(f"not collecting on this PC: {error}", file=sys.stderr)
         return 1
 
     def checks(console):
         status = _check_page(["--with-session", str(cookie)])
-        kept = _records_arrived(waiting, collecting, ", kept through the restart")
-        sent = _records_arrived(_events(console), collecting, "")
-        versioned = _records_carry_the_version(collecting)
-        return status if kept and sent and versioned else 1
+        followed = _collector_is_followed(console, cookie, waiting, other)
+        return status if followed else 1
 
     try:
         status = _run_and_check(build, 2, checks)
     finally:
-        collecting.stop()
+        other.stop()
     return status
 
 
-def _collect():
-    """A collector on this PC that takes syslog over mutual TLS, and keeps
-    what it receives."""
+def _collect(port):
+    """A collector on this PC that takes syslog over mutual TLS on the port,
+    and keeps what it receives."""
     collecting = Collector()
     collecting.listen_tls(
         str(CERTIFICATES / "collector.pem"),
         str(CERTIFICATES / "collector-key.pem"),
+        port=port,
         client_ca=str(CERTIFICATES / "ca.pem"),
     )
     collecting.start()
     return collecting
+
+
+def _collector_is_followed(console, cookie, waiting, other):
+    """Whether the device's records follow its collector to the other port,
+    the ones that waited through the restart among them, and go back to the
+    port the image was built with when the settings are restored. Nothing
+    listens on that port until then, so every record has waited."""
+    device = check_page.Device("127.0.0.1", 8443, check_page.DEVICE_NAME, check_page.AUTHORITY)
+    session = cookie.read_text(encoding="ascii").strip()
+    there = f'{check_page.COLLECTOR_PORT} "{DEFAULT_TLS_PORT}" to "{OTHER_PORT}"'
+    back = f'{check_page.COLLECTOR_PORT} "{OTHER_PORT}" to "{DEFAULT_TLS_PORT}"'
+
+    device.post_settings({check_page.COLLECTOR_PORT: str(OTHER_PORT)}, session)
+    moved = _record_arrived(other, there, "the change of collector is a record at the collector it names")
+    kept = _records_arrived(waiting, other, ", kept through the restart")
+    sent = _records_arrived(_events(console), other, "")
+    versioned = _records_carry_the_version(other)
+
+    first = _collect(DEFAULT_TLS_PORT)
+    try:
+        device.post_restore(session)
+        returned = _record_arrived(first, back, "restoring the settings returns the device to the build's collector")
+    finally:
+        first.stop()
+    return moved and kept and sent and versioned and returned
+
+
+def _record_arrived(collecting, phrase, what):
+    """Whether the collector received, over mutual TLS, a record whose text
+    has the phrase."""
+    arrived = collecting.wait_for(
+        lambda transport, text: transport == "mtls" and phrase in text, SECONDS_TO_REACH_THE_COLLECTOR
+    )
+    print(f"{'PASS' if arrived else 'FAIL'}  {what}", flush=True)
+    return arrived
 
 
 def _run_and_check(build, start, checks):
