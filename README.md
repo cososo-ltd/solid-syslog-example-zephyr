@@ -196,7 +196,8 @@ python certificates/make_certificates.py
 ```
 
 They last 30 days. `--force` replaces them, and the application has to be
-built again to take the new ones.
+built again to take the new ones. One certificate serves both boards: it is
+for the name each board's file in `app/boards/` gives the device.
 
 ## Run it under QEMU
 
@@ -250,10 +251,10 @@ logout from 10.0.2.2:53289
 The collector prints the record of each, and of the start before them:
 
 ```text
-mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-example example-device - START [meta sequenceId="1" sysUpTime="241"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-example example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:53283
-mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-example example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53284
-mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-example example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53289
+mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="241"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:53283
+mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53284
+mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-qemu example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53289
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
@@ -320,10 +321,11 @@ started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
 https server started on port 443
 ```
 
-The page is on port 443 of the board's address:
+The page is on port 443 of the board's address. The check is given the
+board's name, which is the name it checks the certificate for:
 
 ```sh
-python scripts/check_page.py --address 192.0.2.10 --port 443
+python scripts/check_page.py --address 192.0.2.10 --port 443 --name zephyr-nucleo
 ```
 
 For the board the collector listens on the PC's address on the board's
@@ -356,7 +358,7 @@ workspace's virtual environment is active.
 | --- | --- |
 | `west.yml` | the workspace: Zephyr and the modules the application builds against |
 | `app/prj.conf` | what the application turns on in Zephyr, and why |
-| `app/boards/` | what differs by board: addresses, and the flash and its partitions |
+| `app/boards/` | what differs by board: its name and addresses, and the flash and its partitions |
 | `app/src/` | the application |
 | `app/mbedtls/` | what turns on Mbed TLS's locking, for an application with two threads in TLS |
 | `app/sample.yaml` | the scenario twister builds and runs |

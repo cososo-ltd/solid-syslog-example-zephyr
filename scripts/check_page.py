@@ -19,7 +19,7 @@ script's default. For a board, give its address and the name its certificate
 is for:
 
     python check_page.py
-    python check_page.py --address 192.0.2.10 --port 443
+    python check_page.py --address 192.0.2.10 --port 443 --name zephyr-nucleo
 
 --keep-session writes the cookie of that last login to a file, since signing
 out ended the session of the one before. --with-session checks only that the
@@ -45,8 +45,9 @@ import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 AUTHORITY = HERE.parent / "certificates" / "ca.pem"
-# CONFIG_NET_HOSTNAME in app/prj.conf, which the device's certificate is for.
-DEVICE_NAME = "zephyr-example"
+# CONFIG_NET_HOSTNAME in app/boards/mps2_an385.conf, which the device's
+# certificate is for.
+DEVICE_NAME = "zephyr-qemu"
 # The example's one user, from app/src/login.c.
 USER = "admin"
 PASSWORD = "example-only"
