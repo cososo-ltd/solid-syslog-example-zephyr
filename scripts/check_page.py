@@ -194,10 +194,10 @@ def main():
     arguments = parser.parse_args()
 
     device = Device(arguments.address, arguments.port, arguments.name, arguments.ca)
-    _wait_until_it_answers(device, arguments.wait)
+    wait_until_it_answers(device, arguments.wait)
     checks = []
     if arguments.wait_for_time > 0:
-        knows = _wait_until_it_knows_the_time(device, arguments.wait_for_time)
+        knows = wait_until_it_knows_the_time(device, arguments.wait_for_time)
         checks.append((knows, "the device knows the time of day"))
     if arguments.with_session:
         cookie = pathlib.Path(arguments.with_session).read_text(encoding="ascii").strip()
@@ -214,7 +214,7 @@ def main():
     return 0 if all(passed for passed, _ in checks) else 1
 
 
-def _wait_until_it_answers(device, seconds):
+def wait_until_it_answers(device, seconds):
     """The device says its server has started a moment before the server is
     listening. A device that never answers is left for the checks to report."""
     deadline = time.monotonic() + seconds
@@ -227,7 +227,7 @@ def _wait_until_it_answers(device, seconds):
             time.sleep(SECONDS_BETWEEN_TRIES)
 
 
-def _wait_until_it_knows_the_time(device, seconds):
+def wait_until_it_knows_the_time(device, seconds):
     """The device asks its SNTP server as it starts, and again every few
     seconds until the server answers."""
     deadline = time.monotonic() + seconds

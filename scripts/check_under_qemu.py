@@ -173,6 +173,7 @@ def _start_with_the_collector(build, cookie, waiting):
         return 1
 
     def checks(console):
+        _wait_for_the_time()
         followed = _collector_was_followed(console, waiting, first, other)
         # The page's check restores the settings, the collector's among them.
         status = _check_page(["--with-session", str(cookie)])
@@ -186,6 +187,15 @@ def _start_with_the_collector(build, cookie, waiting):
         first.stop()
         other.stop()
     return status
+
+
+def _wait_for_the_time():
+    """Gives the device a while to answer and to learn the time of day. It
+    checks the dates of the collector's certificate, so until it knows the
+    time it delivers nothing. check_page.py reports whether it came to know."""
+    device = check_page.Device("127.0.0.1", 8443, check_page.DEVICE_NAME, check_page.AUTHORITY)
+    check_page.wait_until_it_answers(device, SECONDS_TO_LISTEN)
+    check_page.wait_until_it_knows_the_time(device, SECONDS_TO_LEARN_THE_TIME)
 
 
 def _collect(port):
