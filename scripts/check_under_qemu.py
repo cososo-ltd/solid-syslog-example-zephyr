@@ -16,20 +16,22 @@ directory, and is printed.
 The script is the device's collector as well, at the second start only. The
 first start has no collector to send to, so its records wait in the logger's
 store on the flash: one for each event the console shows, which are the
-start, each login, each change of a setting and each sign-out. After the
-power cut the script reads the flash, a file in the build directory, and
-checks that it shows none of those events' text, which shows that the records
-wait there encrypted.
+start, each login, each change of a setting and each sign-out. The last of
+them is the script's own change: before the power cut it sets the device's
+collector port, on its page, to another port. After the power cut the script
+reads the flash, a file in the build directory, and checks that it shows none
+of those events' text, which shows that the records wait there encrypted.
 
-At the second start there is still no collector where the image sends, and
-the script listens for syslog over mutual TLS, as collector/collector.py
-does with the certificates certificates/make_certificates.py made, on another
-port. It changes the device's collector port on its page to that one, and
-checks that the record of the change arrives there, and a record for each
-event of both starts, which had all been waiting. Then it listens on the port
-the image was built to send to, restores the settings, and checks that the
-record of that change arrives there. A collector already running on this PC
-has that port, and would be sent the records, so stop it first.
+At the second start the script listens for syslog over mutual TLS, as
+collector/collector.py does with the certificates
+certificates/make_certificates.py made, on both ports: the one the image was
+built to send to, and the one the device was moved to. It checks that a
+record for each event of both starts arrives at the second, the record of the
+move among them, and nothing at the first, which shows that the collector's
+setting outlasted the restart and that the records that waited follow it.
+Then check_page.py restores the settings, and the script checks that the
+record of that change arrives at the first port. A collector already running
+on this PC has that port, and would be sent the records, so stop it first.
 
 While it runs, the script answers SNTP questions itself with this PC's time,
 as sntp_responder.py does. An image built to ask the PC for the time, with
@@ -107,10 +109,12 @@ def _answer_the_time():
 
 def _start_with_no_collector(build, cookie):
     """The first start, and the events whose records it left waiting in the
-    store."""
+    store. The last of them moves the collector to the other port."""
 
     def checks(console):
         status = _check_page(["--keep-session", str(cookie)])
+        if status == 0 and not _move_the_collector(cookie):
+            status = 1
         _wait_for_the_store(build)
         return status
 
@@ -119,6 +123,17 @@ def _start_with_no_collector(build, cookie):
     if status == 0 and not _flash_hides(build, waiting):
         status = 1
     return status, waiting
+
+
+def _move_the_collector(cookie):
+    """Whether the device took the other port as its collector's, sent with
+    the session check_page.py kept."""
+    device = check_page.Device("127.0.0.1", 8443, check_page.DEVICE_NAME, check_page.AUTHORITY)
+    session = cookie.read_text(encoding="ascii").strip()
+    answer = device.post_settings({check_page.COLLECTOR_PORT: str(OTHER_PORT)}, session)
+    moved = answer.status == 303
+    print(f"{'PASS' if moved else 'FAIL'}  the collector is left moved, for a restart to keep", flush=True)
+    return moved
 
 
 def _wait_for_the_store(build):
@@ -147,22 +162,28 @@ def _flash_hides(build, events):
 
 
 def _start_with_the_collector(build, cookie, waiting):
-    """The second start: 0 if the cookie is still a session, and the device's
-    records followed its collector to another port and back."""
+    """The second start: 0 if the device's records went to the collector it
+    was moved to before the restart, the cookie is still a session, and
+    restoring the settings sent its records to the first collector again."""
     try:
+        first = _collect(DEFAULT_TLS_PORT)
         other = _collect(OTHER_PORT)
     except OSError as error:
         print(f"not collecting on this PC: {error}", file=sys.stderr)
         return 1
 
     def checks(console):
+        followed = _collector_was_followed(console, waiting, first, other)
+        # The page's check restores the settings, the collector's among them.
         status = _check_page(["--with-session", str(cookie)])
-        followed = _collector_is_followed(console, cookie, waiting, other)
-        return status if followed else 1
+        back = f'{check_page.COLLECTOR_PORT} "{OTHER_PORT}" to "{DEFAULT_TLS_PORT}"'
+        returned = _record_arrived(first, back, "restoring the settings returns the device to the build's collector")
+        return status if followed and returned else 1
 
     try:
         status = _run_and_check(build, 2, checks)
     finally:
+        first.stop()
         other.stop()
     return status
 
@@ -181,29 +202,20 @@ def _collect(port):
     return collecting
 
 
-def _collector_is_followed(console, cookie, waiting, other):
-    """Whether the device's records follow its collector to the other port,
-    the ones that waited through the restart among them, and go back to the
-    port the image was built with when the settings are restored. Nothing
-    listens on that port until then, so every record has waited."""
-    device = check_page.Device("127.0.0.1", 8443, check_page.DEVICE_NAME, check_page.AUTHORITY)
-    session = cookie.read_text(encoding="ascii").strip()
+def _collector_was_followed(console, waiting, first, other):
+    """Whether the device, with nothing said to it since the restart, sent
+    its records to the collector it was moved to before: the ones that waited
+    through the restart, the record of the move among them, and this start's
+    own. Nothing went to the collector the image was built with."""
     there = f'{check_page.COLLECTOR_PORT} "{DEFAULT_TLS_PORT}" to "{OTHER_PORT}"'
-    back = f'{check_page.COLLECTOR_PORT} "{OTHER_PORT}" to "{DEFAULT_TLS_PORT}"'
 
-    device.post_settings({check_page.COLLECTOR_PORT: str(OTHER_PORT)}, session)
     moved = _record_arrived(other, there, "the change of collector is a record at the collector it names")
     kept = _records_arrived(waiting, other, ", kept through the restart")
     sent = _records_arrived(_events(console), other, "")
     versioned = _records_carry_the_version(other)
-
-    first = _collect(DEFAULT_TLS_PORT)
-    try:
-        device.post_restore(session)
-        returned = _record_arrived(first, back, "restoring the settings returns the device to the build's collector")
-    finally:
-        first.stop()
-    return moved and kept and sent and versioned and returned
+    alone = not first.messages
+    print(f"{'PASS' if alone else 'FAIL'}  the collector the image was built with received nothing", flush=True)
+    return moved and kept and sent and versioned and alone
 
 
 def _record_arrived(collecting, phrase, what):
