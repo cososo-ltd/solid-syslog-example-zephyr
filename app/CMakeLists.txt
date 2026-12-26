@@ -12,6 +12,7 @@ target_sources(app PRIVATE
   src/page.c
   src/reset_cause.c
   src/session.c
+  src/store_key.c
   src/wall_clock.c
   src/web_server.c
 )

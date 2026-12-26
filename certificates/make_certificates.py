@@ -12,8 +12,9 @@ device and one for the collector, and writes five files beside this script:
     collector.pem       the collector's certificate
     collector-key.pem   the collector's private key
 
-The device's certificate is for the name the device is given in prj.conf, and
-for localhost and 127.0.0.1, which is where QEMU puts the device's page.
+The device's certificate is for the name each board's file in app/boards gives
+the device, so one certificate serves both boards. It is also for localhost
+and 127.0.0.1, which is where QEMU puts the device's page.
 
 The authority's private key is used to sign and then thrown away, so nothing
 else can be signed by this authority. They are an example's certificates, good
@@ -39,8 +40,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 DEFAULT_COLLECTOR_NAME = "collector.example"
-# CONFIG_NET_HOSTNAME in app/prj.conf.
-DEFAULT_DEVICE_NAME = "zephyr-example"
+# CONFIG_NET_HOSTNAME in each board's file in app/boards.
+DEFAULT_DEVICE_NAMES = ["zephyr-qemu", "zephyr-nucleo"]
 DEFAULT_DAYS = 30
 # A device whose clock is a little behind must not find a new certificate not
 # yet valid.
@@ -59,8 +60,10 @@ def main():
     parser = argparse.ArgumentParser(description="Make the certificates the example uses.")
     parser.add_argument(
         "--device-name",
-        default=DEFAULT_DEVICE_NAME,
-        help="the name the device's certificate is for, which a browser checks (default: %(default)s)",
+        action="append",
+        metavar="NAME",
+        help="a name the device's certificate is for, which a browser checks. Give it once "
+        f"for each name (default: {' and '.join(DEFAULT_DEVICE_NAMES)})",
     )
     parser.add_argument(
         "--collector-name",
@@ -73,6 +76,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="replace certificates that are already there")
     arguments = parser.parse_args()
 
+    device_names = arguments.device_name or DEFAULT_DEVICE_NAMES
     already_there = [path.name for path in EVERY_FILE if path.exists()]
     if already_there and not arguments.force:
         print(
@@ -90,7 +94,7 @@ def main():
     collector_key = ec.generate_private_key(ec.SECP256R1())
     collector = _collector_certificate(arguments.collector_name, collector_key, authority, authority_key, starts, ends)
     device_key = ec.generate_private_key(ec.SECP256R1())
-    device = _device_certificate(arguments.device_name, device_key, authority, authority_key, starts, ends)
+    device = _device_certificate(device_names, device_key, authority, authority_key, starts, ends)
 
     AUTHORITY_CERTIFICATE.write_bytes(authority.public_bytes(serialization.Encoding.PEM))
     COLLECTOR_CERTIFICATE.write_bytes(collector.public_bytes(serialization.Encoding.PEM))
@@ -99,7 +103,7 @@ def main():
     _write_private_key(DEVICE_KEY, device_key)
 
     print(f"made {', '.join(path.name for path in EVERY_FILE)} in {HERE}")
-    print(f"the device's certificate is for {arguments.device_name}, localhost and 127.0.0.1")
+    print(f"the device's certificate is for {', '.join(device_names)}, localhost and 127.0.0.1")
     print(f"the collector's certificate is for {arguments.collector_name}")
     print(f"valid until {ends:%Y-%m-%d %H:%M} UTC")
     return 0
@@ -131,17 +135,16 @@ def _collector_certificate(collector_name, key, authority, authority_key, starts
     )
 
 
-def _device_certificate(device_name, key, authority, authority_key, starts, ends):
+def _device_certificate(device_names, key, authority, authority_key, starts, ends):
     """The device is a server to a browser and a client to a collector, and
     proves itself to both with this one certificate."""
     purposes = [ExtendedKeyUsageOID.SERVER_AUTH, ExtendedKeyUsageOID.CLIENT_AUTH]
-    names = [
-        x509.DNSName(device_name),
+    names = [x509.DNSName(name) for name in device_names] + [
         x509.DNSName("localhost"),
         x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
     ]
     return (
-        _to_be_signed(device_name, key, purposes, authority, authority_key, starts, ends)
+        _to_be_signed(device_names[0], key, purposes, authority, authority_key, starts, ends)
         .add_extension(x509.SubjectAlternativeName(names), critical=False)
         .sign(authority_key, hashes.SHA256())
     )

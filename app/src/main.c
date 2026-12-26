@@ -15,6 +15,7 @@
 #include "login.h"
 #include "reset_cause.h"
 #include "session.h"
+#include "store_key.h"
 #include "web_server.h"
 
 #define START_TEXT_SIZE 96
@@ -31,8 +32,10 @@ int main(void)
     printk("%s\n", start);
 
     /* The logger reads its credentials at each connection, so it is told
-     * where its collector is once they are registered. */
+     * where its collector is once they are registered. Its store waits for
+     * its key. */
     credentials_register();
+    store_key_provide();
     SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
     log_the_start(start);
 
