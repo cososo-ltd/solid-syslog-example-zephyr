@@ -6,6 +6,9 @@
 #include <zephyr/sys/clock.h>
 #include <zephyr/sys/printk.h>
 
+#include "SolidSyslogTimeQuality.h"
+#include "SolidSyslogZephyrLogger.h"
+
 /* The clock starts at zero and is set forward by half a century when the
  * SNTP server answers. A time after the start of 2025 can only have been set. */
 #define WALL_CLOCK_SET_AFTER 1735689600
@@ -47,4 +50,15 @@ void wall_clock_text(char* text, size_t size)
     {
         snprintk(text, size, "not yet known");
     }
+}
+
+/* The logger asks this for each record, and the record's timeQuality element
+ * carries the answer: how far its timestamp is to be trusted. The clock keeps
+ * UTC, so the time zone is known, and it is synchronised once the SNTP server
+ * has answered. How closely is not known, and is left out. */
+void SolidSyslogZephyrLogger_GetTimeQuality(struct SolidSyslogTimeQuality* timeQuality)
+{
+    timeQuality->TzKnown = true;
+    timeQuality->IsSynced = wall_clock_is_set();
+    timeQuality->SyncAccuracyMicroseconds = SOLIDSYSLOG_SYNC_ACCURACY_OMIT;
 }

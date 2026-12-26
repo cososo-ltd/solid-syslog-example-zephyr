@@ -7,20 +7,51 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "boot_count.h"
 #include "credentials.h"
+#include "login.h"
 #include "reset_cause.h"
 #include "session.h"
 #include "web_server.h"
 
+#define START_TEXT_SIZE 96
+
+static void log_the_start(const char* text);
+
 int main(void)
 {
-    boot_count_advance();
-    printk("started on %s: start %u, reset cause: %s\n", CONFIG_BOARD_TARGET, (unsigned int)boot_count(),
-           reset_cause_name());
+    char start[START_TEXT_SIZE];
 
+    boot_count_advance();
+    snprintk(start, sizeof(start), "started on %s: start %u, reset cause: %s", CONFIG_BOARD_TARGET,
+             (unsigned int)boot_count(), reset_cause_name());
+    printk("%s\n", start);
+
+    /* The logger reads its credentials at each connection, so it is told
+     * where its collector is once they are registered. */
     credentials_register();
+    SolidSyslogZephyrLogger_SetHost(CONFIG_EXAMPLE_COLLECTOR_HOST);
+    log_the_start(start);
+
     session_start();
+    login_start();
     web_server_start();
     return 0;
+}
+
+/* The logger copies what it is given and returns: its own thread sends the
+ * record, so main() does not wait on the collector. */
+static void log_the_start(const char* text)
+{
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_DAEMON,
+        .Severity = SOLIDSYSLOG_SEVERITY_NOTICE,
+        .MessageId = "START",
+        .Msg = text,
+    };
+
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
