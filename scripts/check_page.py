@@ -171,8 +171,16 @@ def main():
     parser.add_argument("--port", type=int, default=8443, help="the port its page is on (default: %(default)s)")
     parser.add_argument("--name", default=DEVICE_NAME, help="the name its certificate is for (default: %(default)s)")
     parser.add_argument("--ca", default=AUTHORITY, help="the authority's certificate (default: %(default)s)")
-    parser.add_argument("--keep-session", metavar="FILE", help="write the last login's session cookie to FILE")
-    parser.add_argument("--with-session", metavar="FILE", help="check only that the cookie in FILE is still signed in")
+    parser.add_argument(
+        "--keep-session",
+        metavar="FILE",
+        help="write the last login's session cookie to FILE, and leave the location changed",
+    )
+    parser.add_argument(
+        "--with-session",
+        metavar="FILE",
+        help="check only that the cookie in FILE is still a session and the location kept, then restore the settings",
+    )
     parser.add_argument(
         "--wait", type=float, default=0, metavar="SECONDS", help="how long to give a device that is still starting"
     )
