@@ -8,8 +8,10 @@ it and keeps the session cookie, and stops QEMU as a power cut would. Then it
 starts the image again on the same flash and checks that the kept cookie is
 still a session, which shows that the session key outlasted the restart. A
 session outlasts a restart only on a device that knows the time of day, so
-each start is given a while to learn it from its SNTP server. Each start's
-console goes to a file in the build directory, and is printed.
+each start is given a while to learn it from its SNTP server. check_page.py
+leaves the location changed at the first start, finds the change kept at the
+second, and restores it. Each start's console goes to a file in the build
+directory, and is printed.
 
 The script is the device's collector as well, at the second start only. The
 first start has no collector to send to, so its records wait in the logger's
