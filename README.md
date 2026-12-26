@@ -166,9 +166,7 @@ application whether its clock is synchronised, which `wall_clock.c` answers.
 The version in `origin` is the application's own. `app/VERSION` states it
 once, where Zephyr expects an application's version. The page shows it from
 `<zephyr/app_version.h>`, and the logger sends the same one as `swVersion`.
-Nothing in `app/prj.conf` repeats it. Zephyr reads that file when it
-configures a build, so a build directory made before the file was added needs
-a pristine build to see it.
+Nothing in `app/prj.conf` repeats it.
 
 The application already had the rest of what the logger needs from Zephyr:
 sockets, TLS, a hostname, the time of day, the flash map, and PSA Crypto with
