@@ -5,31 +5,49 @@
 #include "collector.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
 
 #include "SolidSyslogZephyrLogger.h"
 
+#include "device_settings.h"
+
 static atomic_t collector_is_named;
+static atomic_t moves;
 
 void collector_name(void)
 {
     atomic_set(&collector_is_named, 1);
 }
 
+void collector_moved(void)
+{
+    (void)atomic_inc(&moves);
+}
+
 /* The logger hands over a collector holding the transport Kconfig names and
- * nothing else. A host left empty says there is nowhere to send yet. The port
- * and the name on the collector's certificate are left for Kconfig to give. */
+ * nothing else. The host and the port are the device's settings, read
+ * together so that one is never the old collector's and the other the new
+ * one's. A host left empty says there is nowhere to send, and the records
+ * wait. The name on the collector's certificate is left for Kconfig to
+ * give. */
 void SolidSyslogZephyrLogger_GetCollector(struct SolidSyslogZephyrLoggerCollector* collector)
 {
+    struct device_setting_view settings[DEVICE_SETTING_COUNT];
+
     if (atomic_get(&collector_is_named) != 0)
     {
-        snprintk(collector->Host, sizeof(collector->Host), "%s", CONFIG_EXAMPLE_COLLECTOR_HOST);
+        device_settings_read_all(settings);
+        snprintk(collector->Host, sizeof(collector->Host), "%s", settings[DEVICE_SETTING_COLLECTOR_HOST].value);
+        collector->Port = (uint16_t)strtoul(settings[DEVICE_SETTING_COLLECTOR_PORT].value, NULL, 10);
     }
 }
 
+/* Zero until the collector is named, and a number that moves with each
+ * change to its settings from then on. */
 uint32_t SolidSyslogZephyrLogger_GetCollectorVersion(void)
 {
-    return (uint32_t)atomic_get(&collector_is_named);
+    return (atomic_get(&collector_is_named) != 0) ? ((uint32_t)atomic_get(&moves) + 1U) : 0U;
 }

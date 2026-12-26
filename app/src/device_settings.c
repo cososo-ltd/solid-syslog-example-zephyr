@@ -3,19 +3,32 @@
  * configured follows the values of whichever image it runs. */
 #include "device_settings.h"
 
+#include <ctype.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
+#include "collector.h"
 #include "form.h"
 
 #define KEY_PREFIX "example/setting/"
 #define KEY_SIZE (sizeof(KEY_PREFIX) + 16)
 #define LOCATION_LONGEST 32
+#define PORT_DIGITS 5
+#define HIGHEST_PORT 65535
+
+/* Room for the record of a change: who made it, the setting's name, and its
+ * value before and after. */
+#define CHANGE_TEXT_SIZE (96 + (2 * DEVICE_SETTING_VALUE_SIZE))
 
 struct setting
 {
@@ -26,6 +39,9 @@ struct setting
     const char* built;
     size_t longest;
     bool (*takes)(const char* value);
+    /* Called once a change to the setting is in place, where something has
+     * to hear of it. */
+    void (*changed)(void);
 };
 
 static void load_one(size_t setting);
@@ -35,8 +51,11 @@ static bool read_wanted(const char* form, size_t setting, char* wanted);
 static enum device_settings_answer change_to(char wanted[][DEVICE_SETTING_VALUE_SIZE], const char* by);
 static bool keep(size_t setting, const char* value);
 static void set(size_t setting, const char* value, const char* by);
+static void log_the_change(const char* text);
 static bool forget(size_t setting);
 static bool is_printable(const char* value);
+static bool is_host(const char* value);
+static bool is_port(const char* value);
 
 static const struct setting settings[DEVICE_SETTING_COUNT] = {
     [DEVICE_SETTING_LOCATION] =
@@ -47,13 +66,33 @@ static const struct setting settings[DEVICE_SETTING_COUNT] = {
             .longest = LOCATION_LONGEST,
             .takes = is_printable,
         },
+    [DEVICE_SETTING_COLLECTOR_HOST] =
+        {
+            .label = "Collector host",
+            .name = "collector-host",
+            .built = CONFIG_EXAMPLE_COLLECTOR_HOST,
+            .longest = DEVICE_SETTING_VALUE_SIZE - 1,
+            .takes = is_host,
+            .changed = collector_moved,
+        },
+    [DEVICE_SETTING_COLLECTOR_PORT] =
+        {
+            .label = "Collector port",
+            .name = "collector-port",
+            .built = STRINGIFY(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_PORT),
+            .longest = PORT_DIGITS,
+            .takes = is_port,
+            .changed = collector_moved,
+        },
 };
 
 BUILD_ASSERT(sizeof(CONFIG_EXAMPLE_LOCATION) <= (LOCATION_LONGEST + 1),
              "CONFIG_EXAMPLE_LOCATION is longer than the location may be");
+BUILD_ASSERT(sizeof(CONFIG_EXAMPLE_COLLECTOR_HOST) <= DEVICE_SETTING_VALUE_SIZE,
+             "CONFIG_EXAMPLE_COLLECTOR_HOST is longer than a setting may be");
 
-/* The page reads the settings on the server's thread while another thread
- * may be reading them too, so each reader and each change takes the lock. */
+/* The page reads the settings on the server's thread and the logger reads
+ * its collector on its own, so each reader and each change takes the lock. */
 K_MUTEX_DEFINE(device_settings_lock);
 static char values[DEVICE_SETTING_COUNT][DEVICE_SETTING_VALUE_SIZE];
 
@@ -102,6 +141,16 @@ void device_setting_read(enum device_setting setting, struct device_setting_view
 
     (void)k_mutex_lock(&device_settings_lock, K_FOREVER);
     snprintk(view->value, sizeof(view->value), "%s", values[setting]);
+    (void)k_mutex_unlock(&device_settings_lock);
+}
+
+void device_settings_read_all(struct device_setting_view* views)
+{
+    (void)k_mutex_lock(&device_settings_lock, K_FOREVER);
+    for (int i = 0; i < DEVICE_SETTING_COUNT; i++)
+    {
+        device_setting_read((enum device_setting)i, &views[i]);
+    }
     (void)k_mutex_unlock(&device_settings_lock);
 }
 
@@ -180,11 +229,36 @@ static bool keep(size_t setting, const char* value)
     return result == 0;
 }
 
-/* Says on the console what changed and who changed it, then changes it. */
+/* The one place a setting changes, so the one place a change is recorded:
+ * what changed, from what to what, and who changed it. The record is logged
+ * once the change is in place and whoever follows the setting has heard, so
+ * the record of a collector that moved goes to the collector it moved to. */
 static void set(size_t setting, const char* value, const char* by)
 {
-    printk("setting changed by %s: %s \"%s\" to \"%s\"\n", by, settings[setting].name, values[setting], value);
+    char text[CHANGE_TEXT_SIZE];
+
+    snprintk(text, sizeof(text), "setting changed by %s: %s \"%s\" to \"%s\"", by, settings[setting].name,
+             values[setting], value);
+    printk("%s\n", text);
+
     snprintk(values[setting], sizeof(values[setting]), "%s", value);
+    if (settings[setting].changed != NULL)
+    {
+        settings[setting].changed();
+    }
+    log_the_change(text);
+}
+
+static void log_the_change(const char* text)
+{
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUDIT,
+        .Severity = SOLIDSYSLOG_SEVERITY_NOTICE,
+        .MessageId = "SETTING_CHANGED",
+        .Msg = text,
+    };
+
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
 
 enum device_settings_answer device_settings_restore(const char* by)
@@ -235,4 +309,29 @@ static bool is_printable(const char* value)
         printable = printable && (*character >= ' ') && (*character <= '~');
     }
     return printable;
+}
+
+/* A name or a numeric address: letters, digits, dots and hyphens. An empty
+ * one is taken, and says the device has no collector. */
+static bool is_host(const char* value)
+{
+    bool host = true;
+
+    for (const char* character = value; *character != '\0'; character++)
+    {
+        host = host && ((isalnum((unsigned char)*character) != 0) || (*character == '.') || (*character == '-'));
+    }
+    return host;
+}
+
+/* A port a collector can listen on: digits alone, and from 1 to 65535. */
+static bool is_port(const char* value)
+{
+    bool digits = (value[0] != '\0');
+
+    for (const char* character = value; *character != '\0'; character++)
+    {
+        digits = digits && (isdigit((unsigned char)*character) != 0);
+    }
+    return digits && (strtoul(value, NULL, 10) >= 1) && (strtoul(value, NULL, 10) <= HIGHEST_PORT);
 }

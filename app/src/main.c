@@ -35,8 +35,8 @@ int main(void)
     printk("%s\n", start);
 
     /* The logger reads its credentials at each connection, so it is told
-     * where its collector is once they are registered. Its store waits for
-     * its key. */
+     * where its collector is, which the settings say, once they are
+     * registered. Its store waits for its key. */
     credentials_register();
     store_key_provide();
     collector_name();
