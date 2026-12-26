@@ -55,7 +55,7 @@ the application holds no code that sets one up.
    ```yaml
    - name: solid-syslog
      remote: cososo-ltd
-     revision: 7bbad651cebb09248adf260a8afd4515a1db7262
+     revision: 9dadf05896e0414319c456b59f7d9eb87f19fc3b
      path: modules/lib/solid-syslog
    ```
 
