@@ -11,12 +11,17 @@ session outlasts a restart only on a device that knows the time of day, so
 each start is given a while to learn it from its SNTP server. Each start's
 console goes to a file in the build directory, and is printed.
 
-While it runs, the script is the device's collector as well: it listens for
-syslog over mutual TLS as collector/collector.py does, with the certificates
-certificates/make_certificates.py made, on the port the image sends to. At
-each start it checks that a record reached it for each event the console
-shows: the start, each login and each sign-out. A collector already running
-on this PC has the port, so stop it first.
+The script is the device's collector as well, at the second start only. The
+first start has no collector to send to, so its records wait in the logger's
+store on the flash: one for each event the console shows, which are the
+start, each login and each sign-out. After the power cut the script reads the
+flash, a file in the build directory, and checks that it shows none of those
+events' text, which shows that the records wait there encrypted. At the second
+start it listens for syslog over mutual TLS as collector/collector.py does,
+with the certificates certificates/make_certificates.py made, on the port the
+image sends to, and checks that a record reaches it for each event of both
+starts. A collector already running on this PC has the port, and would be sent
+the first start's records, so stop it first.
 
 While it runs, the script answers SNTP questions itself with this PC's time,
 as sntp_responder.py does. An image built to ask the PC for the time, with
@@ -47,7 +52,12 @@ SECONDS_TO_START = 120
 SECONDS_TO_LISTEN = 30
 SECONDS_TO_LEARN_THE_TIME = 60
 SECONDS_TO_REACH_THE_COLLECTOR = 30
+SECONDS_TO_REACH_THE_STORE = 30
+SECONDS_THE_FLASH_IS_STILL = 5
 SECONDS_BETWEEN_LOOKS = 0.5
+
+# The flash the image keeps its settings and the logger's store on.
+FLASH = "example-flash.img"
 
 # The console's lines that the device also sends as records.
 EVENT = re.compile(r"started on |login accepted: |login refused: |logout from ")
@@ -62,19 +72,12 @@ def main():
     # The console may hold a byte this shell's encoding has no character for.
     sys.stdout.reconfigure(errors="replace")
     _answer_the_time()
-    try:
-        collecting = _collect()
-    except OSError as error:
-        print(f"not collecting on this PC: {error}", file=sys.stderr)
-        return 1
 
-    # The second start has a cookie to check only if the first one passed.
-    try:
-        status = _run_and_check(build, 1, ["--keep-session", str(cookie)], collecting)
-        if status == 0:
-            status = _run_and_check(build, 2, ["--with-session", str(cookie)], collecting)
-    finally:
-        collecting.stop()
+    # The second start has a cookie to check, and records that waited for
+    # it, only if the first one passed.
+    status, waiting = _start_with_no_collector(build, cookie)
+    if status == 0:
+        status = _start_with_the_collector(build, cookie, waiting)
     return status
 
 
@@ -86,6 +89,69 @@ def _answer_the_time():
         print(f"not answering SNTP on this PC: {error}", file=sys.stderr)
     else:
         threading.Thread(target=sntp_responder.serve, args=(answering,), daemon=True).start()
+
+
+def _start_with_no_collector(build, cookie):
+    """The first start, and the events whose records it left waiting in the
+    store."""
+
+    def checks(console):
+        status = _check_page(["--keep-session", str(cookie)])
+        _wait_for_the_store(build)
+        return status
+
+    status = _run_and_check(build, 1, checks)
+    waiting = _events(build / "console-start-1.txt")
+    if status == 0 and not _flash_hides(build, waiting):
+        status = 1
+    return status, waiting
+
+
+def _wait_for_the_store(build):
+    """Waits for the records to be on the flash. With no collector to reach,
+    a record can wait a few seconds in RAM for the logger's thread to end its
+    try at reaching one. The flash has them once it has stopped changing."""
+    flash = build / FLASH
+    deadline = time.monotonic() + SECONDS_TO_REACH_THE_STORE
+    last = flash.read_bytes()
+    still_since = time.monotonic()
+    while time.monotonic() - still_since < SECONDS_THE_FLASH_IS_STILL and time.monotonic() < deadline:
+        time.sleep(SECONDS_BETWEEN_LOOKS)
+        now = flash.read_bytes()
+        if now != last:
+            last = now
+            still_since = time.monotonic()
+
+
+def _flash_hides(build, events):
+    """Whether the flash shows none of the events' text. A record that was
+    not encrypted would show its event's."""
+    flash = (build / FLASH).read_bytes()
+    hidden = bool(events) and not any(event.encode() in flash for event in events)
+    print(f"{'PASS' if hidden else 'FAIL'}  the flash shows none of the waiting records' text", flush=True)
+    return hidden
+
+
+def _start_with_the_collector(build, cookie, waiting):
+    """The second start: 0 if the cookie is still a session, and the
+    collector received the records that waited and this start's own."""
+    try:
+        collecting = _collect()
+    except OSError as error:
+        print(f"not collecting on this PC: {error}", file=sys.stderr)
+        return 1
+
+    def checks(console):
+        status = _check_page(["--with-session", str(cookie)])
+        kept = _records_arrived(waiting, collecting, ", kept through the restart")
+        sent = _records_arrived(_events(console), collecting, "")
+        return status if kept and sent else 1
+
+    try:
+        status = _run_and_check(build, 2, checks)
+    finally:
+        collecting.stop()
+    return status
 
 
 def _collect():
@@ -101,8 +167,9 @@ def _collect():
     return collecting
 
 
-def _run_and_check(build, start, check_arguments, collecting):
-    """One start of the image: 0 if it came up and the checks passed."""
+def _run_and_check(build, start, checks):
+    """One start of the image: 0 if it came up and its checks passed. The
+    checks are given the file the console goes to."""
     console = build / f"console-start-{start}.txt"
     print(f"--- start {start}", flush=True)
     _forget_process_id(build)
@@ -117,9 +184,7 @@ def _run_and_check(build, start, check_arguments, collecting):
         )
         try:
             started = _wait_for(west, console, STARTED)
-            status = _check_page(check_arguments) if started else 1
-            if started and not _records_arrived(console, collecting):
-                status = 1
+            status = checks(console) if started else 1
         finally:
             _stop(build, west)
     print(console.read_text(encoding="utf-8", errors="replace"), flush=True)
@@ -151,11 +216,15 @@ def _check_page(arguments):
     return subprocess.call(command)
 
 
-def _records_arrived(console, collecting):
-    """Whether the collector received, over mutual TLS, a record for each
-    event the console shows. A record's text is the console's line."""
+def _events(console):
+    """The console's lines that the device also sends as records."""
     lines = console.read_text(encoding="utf-8", errors="replace").splitlines()
-    events = [line.strip() for line in lines if EVENT.match(line)]
+    return [line.strip() for line in lines if EVENT.match(line)]
+
+
+def _records_arrived(events, collecting, which):
+    """Whether the collector received, over mutual TLS, a record for each of
+    the events. A record's text is the console's line."""
     if not events:
         print("FAIL  the console shows the device's start", flush=True)
     all_arrived = bool(events)
@@ -166,7 +235,7 @@ def _records_arrived(console, collecting):
             lambda transport, text, event=event: transport == "mtls" and text.endswith(event),
             max(0.0, deadline - time.monotonic()),
         )
-        print(f"{'PASS' if arrived else 'FAIL'}  the collector received: {event}", flush=True)
+        print(f"{'PASS' if arrived else 'FAIL'}  the collector received{which}: {event}", flush=True)
         all_arrived = all_arrived and arrived
     return all_arrived
 
