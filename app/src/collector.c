@@ -1,7 +1,7 @@
 /* The collector, as the logger asks for it. The logger holds no copy of the
  * application's settings: it calls the two functions below from its own
- * thread, the second before each record it sends and the first when the
- * number the second answers has moved. */
+ * thread, the second before each record it sends, and the first before the
+ * first of them and whenever the number the second answers has moved. */
 #include "collector.h"
 
 #include <stdint.h>

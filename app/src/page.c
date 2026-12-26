@@ -42,8 +42,7 @@ size_t page_render(char* html, size_t size, bool signed_in)
 
     wall_clock_text(time_text, sizeof(time_text));
     length = snprintk(html, size, PAGE_HEAD PAGE_STATUS "%s" PAGE_TAIL, hostname, hostname, APP_VERSION_STRING,
-                      CONFIG_BOARD_TARGET,
-                      time_text, k_uptime_get() / MSEC_PER_SEC, (unsigned int)boot_count(),
+                      CONFIG_BOARD_TARGET, time_text, k_uptime_get() / MSEC_PER_SEC, (unsigned int)boot_count(),
                       signed_in ? signed_in_part : login_form_part);
 
     /* snprintk reports the length the page would have had, were there room. */

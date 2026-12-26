@@ -243,11 +243,12 @@ def _records_arrived(events, collecting, which):
 
 
 def _records_carry_the_version(collecting):
-    """Whether a record the collector has says, in its origin element, the
-    version app/VERSION states. Nothing tells the logger that version: it
+    """Whether every record the collector has says, in its origin element,
+    the version app/VERSION states. Nothing tells the logger that version: it
     reads the file the page's version comes from."""
     version = f'swVersion="{app_version.stated()}"'
-    carried = collecting.wait_for(lambda transport, text: version in text, 0)
+    records = [text for _, text in list(collecting.messages)]
+    carried = bool(records) and all(version in text for text in records)
     print(f"{'PASS' if carried else 'FAIL'}  the records carry the version app/VERSION states", flush=True)
     return carried
 
