@@ -276,21 +276,23 @@ Each login, each change of a setting and each sign-out shows on the console,
 with where it came from:
 
 ```text
-login refused: user admin from 10.0.2.2:53283
-login accepted: user admin from 10.0.2.2:53284
-setting changed by admin from 10.0.2.2:53286: location "not set" to "Plant room 2 <west> & 'up'"
-setting changed by admin from 10.0.2.2:53288: location "Plant room 2 <west> & 'up'" to "not set"
-logout from 10.0.2.2:53289
+login refused: user admin from 10.0.2.2:56489
+login accepted: user admin from 10.0.2.2:56490
+setting changed by admin from 10.0.2.2:56497: location "not set" to "Plant room 2 <west> & 'up'"
+setting changed by admin from 10.0.2.2:61297: location "Plant room 2 <west> & 'up'" to "not set"
+logout from 10.0.2.2:61302
+login accepted: user admin from 10.0.2.2:61304
 ```
 
 The collector prints the record of each login and sign-out, and of the start
 before them:
 
 ```text
-mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="241"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:53283
-mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53284
-mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-qemu example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53289
+mtls: <29>1 2026-12-26T17:21:55.102027Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="246"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-26T17:21:55.832027Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="319"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:56489
+mtls: <38>1 2026-12-26T17:21:55.902027Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="327"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:56490
+mtls: <38>1 2026-12-26T17:21:57.322027Z zephyr-qemu example-device - LOGOUT [meta sequenceId="4" sysUpTime="468"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:61302
+mtls: <38>1 2026-12-26T17:21:57.472027Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="5" sysUpTime="483"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:61304
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
