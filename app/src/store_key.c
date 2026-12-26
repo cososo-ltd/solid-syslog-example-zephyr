@@ -7,12 +7,15 @@
 #include <stdbool.h>
 
 #include <psa/crypto.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
 
 #include "SolidSyslogZephyrLogger.h"
 
 #define STORE_KEY_ID ((psa_key_id_t)CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_KEY_ID)
 #define STORE_KEY_BITS 256
+
+static atomic_t store_key_is_there;
 
 static bool key_is_held(void);
 static psa_status_t make_key(void);
@@ -38,9 +41,14 @@ void store_key_provide(void)
         }
     }
 
-    /* Without its key the store stays not ready, and records wait in the
-     * logger's buffer. */
-    SolidSyslogZephyrLogger_SetStoreReady(status == PSA_SUCCESS);
+    atomic_set(&store_key_is_there, (status == PSA_SUCCESS) ? 1 : 0);
+}
+
+/* The logger asks this at each pass of its thread. Without its key the store
+ * stays not ready, and records wait in the logger's buffer. */
+bool SolidSyslogZephyrLogger_IsStoreReady(void)
+{
+    return atomic_get(&store_key_is_there) != 0;
 }
 
 static bool key_is_held(void)
