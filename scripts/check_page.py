@@ -13,6 +13,7 @@ browser given certificates/ca.pem would, and then that:
   - a setting sent with the session is changed, and the page shows what was
     typed as text, whatever characters it has
   - a setting too long to take is refused, and changes nothing
+  - a form with a zero byte in it is refused, and changes nothing
   - restoring the settings is refused without a session, and with it
     returns them to the build's values
   - the collector's settings are shown only to a browser that is signed in
@@ -122,6 +123,10 @@ class Device:
 
     def post_settings(self, settings, cookie):
         return self._request("POST", "/settings", urllib.parse.urlencode(settings), cookie)
+
+    def post_settings_as_sent(self, form, cookie):
+        """The form goes as it is given, with nothing in it encoded."""
+        return self._request("POST", "/settings", form, cookie)
 
     def post_restore(self, cookie):
         return self._request("POST", "/settings/restore", None, cookie)
@@ -300,6 +305,10 @@ def _checks_of_the_settings(device, session):
     answer = device.post_settings({"location": "x" * (LOCATION_LONGEST + 1)}, session)
     untouched = answer.status == 400 and _location_shown(device.get().page) == LOCATION_TYPED
     checks.append((untouched, "a setting too long to take is refused, and changes nothing"))
+
+    answer = device.post_settings_as_sent("location=Plant\x00room", session)
+    untouched = answer.status == 400 and _location_shown(device.get().page) == LOCATION_TYPED
+    checks.append((untouched, "a form with a zero byte in it is refused, and changes nothing"))
 
     answer = device.post_restore(UNSIGNED_SESSION)
     untouched = answer.status == 403 and _location_shown(device.get().page) == LOCATION_TYPED
