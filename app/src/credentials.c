@@ -10,8 +10,8 @@
 #include <zephyr/toolchain.h>
 
 /* The logger is told its tags in prj.conf, and they are these. */
-BUILD_ASSERT(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG == CREDENTIALS_DEVICE_TAG);
-BUILD_ASSERT(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_TRUST_TAG == CREDENTIALS_AUTHORITY_TAG);
+BUILD_ASSERT(CONFIG_SOLIDSYSLOG_LOGGER_TLS_CLIENT_TAG == CREDENTIALS_DEVICE_TAG);
+BUILD_ASSERT(CONFIG_SOLIDSYSLOG_LOGGER_TLS_TRUST_TAG == CREDENTIALS_AUTHORITY_TAG);
 
 /* Each array is a file's bytes, which the build writes out as an .inc, and
  * the terminator that marks them as PEM to the parser. Zephyr keeps the

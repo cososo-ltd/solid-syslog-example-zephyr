@@ -21,6 +21,8 @@ them is the script's own change: before the power cut it sets the device's
 collector port, on its page, to another port. After the power cut the script
 reads the flash, a file in the build directory, and checks that it shows none
 of those events' text, which shows that the records wait there encrypted.
+It checks too that the first start's console shows, in Zephyr's log,
+SolidSyslog's report that no collector answered.
 
 At the second start the script listens for syslog over mutual TLS, as
 collector/collector.py does with the certificates
@@ -74,6 +76,15 @@ FLASH = "example-flash.img"
 # The console's lines that the device also sends as records.
 EVENT = re.compile(r"started on |login accepted: |login refused: |logout from |setting changed by ")
 
+# A record of a change of location, and the location it was changed to.
+LOCATION_CHANGE = re.compile(r'setting changed by .*: location ".*" to "(.*)"$')
+
+# A record of a login attempt, the user it names and the address it came from.
+LOGIN = re.compile(r"login (?:accepted|refused): user (.*) from (.*)$")
+
+# What Zephyr's log shows when the logger's connection to a collector fails.
+UNANSWERED = "solidsyslog: ZephyrStream: STREAM_CONNECT_FAILED"
+
 # The port of the collector the device is moved to. QEMU's user-mode network
 # puts it, as it puts the first, at the address the device already sends to.
 OTHER_PORT = DEFAULT_TLS_PORT + 1
@@ -119,8 +130,9 @@ def _start_with_no_collector(build, cookie):
         return status
 
     status = _run_and_check(build, 1, checks)
-    waiting = _events(build / "console-start-1.txt")
-    if status == 0 and not _flash_hides(build, waiting):
+    console = build / "console-start-1.txt"
+    waiting = _events(console)
+    if status == 0 and not (_flash_hides(build, waiting) and _console_shows_no_collector_answered(console)):
         status = 1
     return status, waiting
 
@@ -159,6 +171,14 @@ def _flash_hides(build, events):
     hidden = bool(events) and not any(event.encode() in flash for event in events)
     print(f"{'PASS' if hidden else 'FAIL'}  the flash shows none of the waiting records' text", flush=True)
     return hidden
+
+
+def _console_shows_no_collector_answered(console):
+    """Whether the console shows SolidSyslog's report of a connection that
+    failed. The logger writes what the library reports to Zephyr's log."""
+    shown = UNANSWERED in console.read_text(encoding="utf-8", errors="replace")
+    print(f"{'PASS' if shown else 'FAIL'}  the console shows that no collector answered", flush=True)
+    return shown
 
 
 def _start_with_the_collector(build, cookie, waiting):
@@ -223,9 +243,11 @@ def _collector_was_followed(console, waiting, first, other):
     kept = _records_arrived(waiting, other, ", kept through the restart")
     sent = _records_arrived(_events(console), other, "")
     versioned = _records_carry_the_version(other)
+    placed = _records_say_where(other)
+    attributed = _logins_say_who(other)
     alone = not first.messages
     print(f"{'PASS' if alone else 'FAIL'}  the collector the image was built with received nothing", flush=True)
-    return moved and kept and sent and versioned and alone
+    return moved and kept and sent and versioned and placed and attributed and alone
 
 
 def _record_arrived(collecting, phrase, what):
@@ -320,6 +342,34 @@ def _records_carry_the_version(collecting):
     carried = bool(records) and all(version in text for text in records)
     print(f"{'PASS' if carried else 'FAIL'}  the records carry the version app/VERSION states", flush=True)
     return carried
+
+
+def _records_say_where(collecting):
+    """Whether every record the collector has says where the device is
+    installed, in the application's own element, and the record of each
+    change of location says the new one: the logger reads the setting as it
+    makes each record."""
+    records = [text for _, text in list(collecting.messages)]
+    everywhere = bool(records) and all("[location@32473 site=" in text for text in records)
+    print(f"{'PASS' if everywhere else 'FAIL'}  every record says where the device is installed", flush=True)
+    changes = [(text, LOCATION_CHANGE.search(text)) for text in records]
+    changes = [(text, change.group(1)) for text, change in changes if change]
+    followed = bool(changes) and all(f'[location@32473 site="{now}"]' in text for text, now in changes)
+    print(f"{'PASS' if followed else 'FAIL'}  the record of a change of location says the new location", flush=True)
+    return everywhere and followed
+
+
+def _logins_say_who(collecting):
+    """Whether the record of each login attempt carries, as structured data
+    of its own, the user and the address its text names. The login's thread
+    is in user mode and gives the data with the message."""
+    attempts = [LOGIN.search(text) for _, text in list(collecting.messages)]
+    attempts = [attempt for attempt in attempts if attempt]
+    told = bool(attempts) and all(
+        f'[login@32473 user="{attempt.group(1)}" from="{attempt.group(2)}"]' in attempt.string for attempt in attempts
+    )
+    print(f"{'PASS' if told else 'FAIL'}  the record of a login says who and from where as structured data", flush=True)
+    return told
 
 
 def _stop(build, west):

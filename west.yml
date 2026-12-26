@@ -27,7 +27,7 @@ manifest:
           - tf-psa-crypto
     - name: solid-syslog
       remote: cososo-ltd
-      revision: 5d8945b3e4ca90ae20eb830fda36bdc775f316d4 # main, 64 commits after v0.5.0
+      revision: 7bbad651cebb09248adf260a8afd4515a1db7262 # feat/zephyr-logger-structured-data, until it is on main
       path: modules/lib/solid-syslog
 
   self:

@@ -10,14 +10,14 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
 
-#include "SolidSyslogZephyrLogger.h"
+#include "SolidSyslogZephyrLoggerApplication.h"
 
 #include "device_settings.h"
 
 static atomic_t collector_is_named;
 static atomic_t moves;
 
-void collector_name(void)
+void collector_make_known(void)
 {
     atomic_set(&collector_is_named, 1);
 }
