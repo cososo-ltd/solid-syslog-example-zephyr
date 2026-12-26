@@ -294,8 +294,8 @@ An erase of one of the W25Q128's 4 KB sectors took 100 ms, and the device
 carries on through it.
 
 A board without the breakout still runs. The logger sends one record of its
-own, `NOR_FLASH_IO_FAILED`, and then sends the application's records with no
-store to keep them in.
+own, `NOR_FLASH_IO_FAILED`, and sends the application's records with no store
+to keep them in.
 
 `app/boards/nucleo_f767zi.conf` holds placeholder addresses. Give the board's
 own when building, with the PC's as its collector:
@@ -378,7 +378,9 @@ They keep the example small, and none of them suits a product.
 - Under QEMU, random numbers come from Zephyr's generator for tests, and the
   flash is a file on the PC. The build warns of the first.
 - Secure storage encrypts what it keeps under a key that whoever holds the
-  device can work out. The build warns of it.
+  device can work out. The build warns of it. The store's key is kept there,
+  so the same person can read the records the store holds. A product gives
+  secure storage a key the hardware protects.
 - The login form's percent-encoding is not undone, so the user name and the
   password are limited to characters a browser sends as they are.
 
