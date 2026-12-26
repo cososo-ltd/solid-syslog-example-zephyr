@@ -10,9 +10,9 @@
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/printk.h>
 
-#include "SolidSyslogZephyrLogger.h"
+#include "SolidSyslogZephyrLoggerApplication.h"
 
-#define STORE_KEY_ID ((psa_key_id_t)CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_KEY_ID)
+#define STORE_KEY_ID ((psa_key_id_t)CONFIG_SOLIDSYSLOG_LOGGER_STORE_KEY_ID)
 #define STORE_KEY_BITS 256
 
 static atomic_t store_key_is_there;

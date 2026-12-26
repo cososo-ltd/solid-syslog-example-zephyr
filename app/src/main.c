@@ -39,7 +39,7 @@ int main(void)
      * registered. Its store waits for its key. */
     credentials_register();
     store_key_provide();
-    collector_name();
+    collector_make_known();
     log_the_start(start);
 
     session_start();

@@ -27,7 +27,7 @@ manifest:
           - tf-psa-crypto
     - name: solid-syslog
       remote: cososo-ltd
-      revision: 5d8945b3e4ca90ae20eb830fda36bdc775f316d4 # main, 64 commits after v0.5.0
+      revision: 9dadf05896e0414319c456b59f7d9eb87f19fc3b # main, 70 commits after v0.5.0
       path: modules/lib/solid-syslog
 
   self:

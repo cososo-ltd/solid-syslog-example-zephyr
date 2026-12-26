@@ -7,7 +7,7 @@
 #include <zephyr/sys/printk.h>
 
 #include "SolidSyslogTimeQuality.h"
-#include "SolidSyslogZephyrLogger.h"
+#include "SolidSyslogZephyrLoggerApplication.h"
 
 /* The clock starts at zero and is set forward by half a century when the
  * SNTP server answers. A time after the start of 2025 can only have been set. */

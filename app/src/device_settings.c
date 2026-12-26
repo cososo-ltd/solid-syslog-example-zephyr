@@ -79,7 +79,7 @@ static const struct setting settings[DEVICE_SETTING_COUNT] = {
         {
             .label = "Collector port",
             .name = "collector-port",
-            .built = STRINGIFY(CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_PORT),
+            .built = STRINGIFY(CONFIG_SOLIDSYSLOG_LOGGER_TLS_PORT),
             .longest = PORT_DIGITS,
             .takes = is_port,
             .changed = collector_moved,

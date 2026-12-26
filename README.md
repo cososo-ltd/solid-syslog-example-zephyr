@@ -55,7 +55,7 @@ the application holds no code that sets one up.
    ```yaml
    - name: solid-syslog
      remote: cososo-ltd
-     revision: 5d8945b3e4ca90ae20eb830fda36bdc775f316d4
+     revision: 9dadf05896e0414319c456b59f7d9eb87f19fc3b
      path: modules/lib/solid-syslog
    ```
 
@@ -63,13 +63,13 @@ the application holds no code that sets one up.
 
    ```text
    CONFIG_SOLIDSYSLOG=y
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER=y
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_APP_NAME="example-device"
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_UDP=n
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS=y
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_TRUST_TAG=1
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_CLIENT_TAG=2
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_TLS_PEER_NAME="collector.example"
+   CONFIG_SOLIDSYSLOG_LOGGER=y
+   CONFIG_SOLIDSYSLOG_LOGGER_APP_NAME="example-device"
+   CONFIG_SOLIDSYSLOG_LOGGER_UDP=n
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS=y
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_TRUST_TAG=1
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_CLIENT_TAG=2
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_PEER_NAME="collector.example"
    ```
 
    The two tags are Zephyr's TLS credentials. The device's certificate and
@@ -128,11 +128,21 @@ the application holds no code that sets one up.
 
 5. **Code in user mode logs through the logger's channel.** The login's
    thread cannot reach the logger, which is the point of running it in user
-   mode. It logs each attempt with the same message and another call:
+   mode. It logs each attempt with the same message and another call, and
+   gives the record structured data of its own, which says who tried and
+   from where:
 
    ```c
-   SolidSyslogChannel_Log(SolidSyslogZephyrLogger_GetChannel(), &message);
+   struct attempt_data attempt = {.data = {write_attempt}, .user = user, .peer = peer};
+   struct SolidSyslogStructuredData* own[] = {&attempt.data};
+
+   SolidSyslogChannel_LogWithSd(SolidSyslogZephyrLogger_GetChannel(), &message, own, ARRAY_SIZE(own));
    ```
+
+   The channel calls `write_attempt` during that call, on the login's thread,
+   and the record carries `[login@32473 user="admin" from="10.0.2.2:60871"]`.
+   Code in kernel mode gives a record data of its own the same way, with
+   `SolidSyslog_LogWithSd`.
 
    Two things make that work. The channel lives in a memory partition of its
    own, which `login_start()` adds to the memory domain the thread is in. And
@@ -144,11 +154,11 @@ the application holds no code that sets one up.
    record encrypted there:
 
    ```text
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_FLASH=y
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_FLASH=y
    CONFIG_PSA_WANT_ALG_GCM=y
    CONFIG_PSA_WANT_KEY_TYPE_AES=y
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_AES_GCM=y
-   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_KEY_ID=0x30000001
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_POLICY_AES_GCM=y
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_KEY_ID=0x30000001
    ```
 
    Each board's overlay says which partition, and the store takes all of it:
@@ -175,6 +185,34 @@ the application holds no code that sets one up.
    make its key says so on its console, and its records stay in the logger's
    buffer in RAM, which is sized for eight of the longest and keeps the
    newest.
+
+7. **Every record says where the device is installed.** The Location
+   setting is the application's, and `app/prj.conf` says the application
+   adds one element of its own to every record:
+
+   ```text
+   CONFIG_SOLIDSYSLOG_LOGGER_STRUCTURED_DATA_COUNT=1
+   ```
+
+   The logger asks for the element as it is created, by calling a function
+   the application defines, and `location.c` answers with an object that
+   holds one function:
+
+   ```c
+   static struct SolidSyslogStructuredData location = {write_location};
+
+   struct SolidSyslogStructuredData* SolidSyslogZephyrLogger_GetStructuredData(size_t index)
+   {
+       ARG_UNUSED(index);
+       return &location;
+   }
+   ```
+
+   The logger calls `write_location` as it makes each record, so the element
+   says what the setting is then: `[location@32473 site="Plant room 2"]`.
+   The records the logger makes of its own accord carry it too. 32473 is the
+   enterprise number IANA keeps for examples, and a product uses its
+   maker's.
 
 Two kinds of people decide where the records go, and the example keeps
 them apart. The engineer decides in the build what must not change in the
@@ -215,6 +253,15 @@ stops. `app/mbedtls/` turns the library's own locking on, and
 `app/src/crypto_locks.c` gives it Zephyr's mutex to lock with. An
 application whose TLS was all on one thread needs the same when a logger
 that sends over TLS joins it.
+
+What SolidSyslog cannot do it reports to an error handler, and the logger
+installs one that writes each report to Zephyr's log. `app/prj.conf` turns
+the log on, so a collector that does not answer shows on the console:
+
+```text
+[00:00:05.590,000] <wrn> solidsyslog: ZephyrStream: STREAM_CONNECT_FAILED (769) CONNECT_REFUSED (6), native 116
+[00:00:05.590,000] <wrn> solidsyslog: StreamSender: SENDER_DELIVERY_FAILED (257) DELIVERY_FAILED (6)
+```
 
 A record waits in the store until the collector has it. One made while the
 collector is away is sent when it is back, with records of the logger's own
@@ -284,7 +331,14 @@ started on mps2/an385: start 1, reset cause: not known
 made the store's key
 made the session key
 https server started on port 443
+[00:00:02.420,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
+[00:00:02.430,000] <inf> fs_zms: 16 Sectors of 4096 bytes
+[00:00:02.430,000] <inf> fs_zms: alloc wra: 0, fc0
+[00:00:02.430,000] <inf> fs_zms: data wra: 0, 0
 ```
+
+The lines with a time before them are Zephyr's log, which is where
+SolidSyslog's own reports go.
 
 QEMU passes port 8443 of the PC to the device, so the page is at
 <https://localhost:8443/>. A browser warns that it does not know who issued
@@ -302,24 +356,24 @@ Each login, each change of a setting and each sign-out shows on the console,
 with where it came from:
 
 ```text
-login refused: user admin from 10.0.2.2:61800
-login accepted: user admin from 10.0.2.2:52975
-setting changed by admin from 10.0.2.2:52981: location "not set" to "Plant room 2 <west> & 'up'"
-setting changed by admin from 10.0.2.2:52987: location "Plant room 2 <west> & 'up'" to "not set"
-logout from 10.0.2.2:53003
-login accepted: user admin from 10.0.2.2:53005
+login refused: user admin from 10.0.2.2:60870
+login accepted: user admin from 10.0.2.2:60871
+setting changed by admin from 10.0.2.2:60877: location "not set" to "Plant room 2 <west> & 'up'"
+setting changed by admin from 10.0.2.2:60886: location "Plant room 2 <west> & 'up'" to "not set"
+logout from 10.0.2.2:60904
+login accepted: user admin from 10.0.2.2:60906
 ```
 
 The collector prints the record of each, and of the start before them:
 
 ```text
-mtls: <29>1 2026-12-26T15:35:09.118791Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="244"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-26T15:35:09.708791Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="303"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:61800
-mtls: <38>1 2026-12-26T15:35:09.768791Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="309"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:52975
-mtls: <109>1 2026-12-26T15:35:10.268791Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="359"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:52981: location "not set" to "Plant room 2 <west> & 'up'"
-mtls: <109>1 2026-12-26T15:35:10.748791Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="5" sysUpTime="407"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:52987: location "Plant room 2 <west> & 'up'" to "not set"
-mtls: <38>1 2026-12-26T15:35:11.918791Z zephyr-qemu example-device - LOGOUT [meta sequenceId="6" sysUpTime="524"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53003
-mtls: <38>1 2026-12-26T15:35:12.088791Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="7" sysUpTime="541"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53005
+mtls: <29>1 2026-12-26T21:40:09.015685Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="251"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-26T21:40:10.345685Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="383"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60870"] login refused: user admin from 10.0.2.2:60870
+mtls: <38>1 2026-12-26T21:40:10.465685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="395"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60871"] login accepted: user admin from 10.0.2.2:60871
+mtls: <109>1 2026-12-26T21:40:11.025685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="451"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="Plant room 2 <west> & 'up'"] setting changed by admin from 10.0.2.2:60877: location "not set" to "Plant room 2 <west> & 'up'"
+mtls: <109>1 2026-12-26T21:40:12.035685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="5" sysUpTime="552"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] setting changed by admin from 10.0.2.2:60886: location "Plant room 2 <west> & 'up'" to "not set"
+mtls: <38>1 2026-12-26T21:40:14.125685Z zephyr-qemu example-device - LOGOUT [meta sequenceId="6" sysUpTime="761"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] logout from 10.0.2.2:60904
+mtls: <38>1 2026-12-26T21:40:14.425685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="7" sysUpTime="791"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60906"] login accepted: user admin from 10.0.2.2:60906
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
@@ -339,7 +393,7 @@ collector prints the record of the change, and the device's records from then
 on:
 
 ```text
-mtls: <109>1 2026-12-26T15:33:56.717064Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="620"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:56513: collector-port "6514" to "6515"
+mtls: <109>1 2026-12-26T15:33:56.717064Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="620"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] setting changed by admin from 10.0.2.2:56513: collector-port "6514" to "6515"
 ```
 
 The button that restores the settings sends them to the first collector
@@ -402,8 +456,14 @@ on the path. The console is the ST-LINK's serial port, at 115200 baud:
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
 WARNING: Using an insecure PSA ITS encryption key provider.
-started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
+[00:00:00.055,000] <inf> phy_mii: PHY (0) ID 7C131
+[00:00:00.067,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
+[00:00:00.182,000] <inf> fs_zms: 2 Sectors of 262144 bytes
+[00:00:00.182,000] <inf> fs_zms: alloc wra: 0, 3de50
+[00:00:00.182,000] <inf> fs_zms: data wra: 0, 1787
+started on nucleo_f767zi/stm32f767xx: start 40, reset cause: software
 https server started on port 443
+[00:00:01.757,000] <inf> phy_mii: PHY (0) Link speed 100 Mb, full duplex
 ```
 
 The page is on port 443 of the board's address. The check is given the

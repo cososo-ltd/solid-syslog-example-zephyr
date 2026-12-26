@@ -16,12 +16,16 @@
 #include <zephyr/sys/printk.h>
 
 #include "SolidSyslogChannel.h"
+#include "SolidSyslogSdElement.h"
+#include "SolidSyslogSdValue.h"
+#include "SolidSyslogStructuredDataDefinition.h"
 #include "SolidSyslogZephyrChannel.h"
 #include "SolidSyslogZephyrLogger.h"
 
 #include "form.h"
+#include "structured_data.h"
 
-/* 760 bytes measured. */
+/* 1312 bytes measured. */
 #define LOGIN_STACK_SIZE 2048
 #define LOGIN_PRIORITY K_PRIO_PREEMPT(8)
 #define LOGIN_ANSWER_WAIT K_SECONDS(1)
@@ -49,12 +53,23 @@ struct answer
     bool accepted;
 };
 
+/* What an attempt's record carries as structured data of its own, beside
+ * its text: [login@32473 user="admin" from="192.0.2.1"]. */
+struct attempt_data
+{
+    /* First, so that the logger's pointer to it is a pointer to this. */
+    struct SolidSyslogStructuredData data;
+    const char* user;
+    const char* peer;
+};
+
 static bool wait_for_answer(uint32_t number);
 static void serve(void* unused1, void* unused2, void* unused3);
 static void read_field(const char* form, const char* name, char* value);
 static bool is_accepted(const char* user, const char* password);
 static bool is_same(const char* given, const char* expected);
 static void report(bool accepted, const char* user, const char* peer);
+static void write_attempt(struct SolidSyslogStructuredData* self, struct SolidSyslogSdElement* element);
 
 K_MSGQ_DEFINE(attempts, sizeof(struct attempt), 1, 4);
 K_MSGQ_DEFINE(answers, sizeof(struct answer), 1, 4);
@@ -185,10 +200,13 @@ static bool is_same(const char* given, const char* expected)
 }
 
 /* Says on the console and to the collector how an attempt ended. The record
- * is made during the call, from texts on this thread's own stack. */
+ * is made during the call, from texts on this thread's own stack, and its
+ * structured data is too. */
 static void report(bool accepted, const char* user, const char* peer)
 {
     char text[LOGIN_REPORT_SIZE];
+    struct attempt_data attempt = {.data = {write_attempt}, .user = user, .peer = peer};
+    struct SolidSyslogStructuredData* own[] = {&attempt.data};
     const struct SolidSyslogMessage message = {
         .Facility = SOLIDSYSLOG_FACILITY_AUTH,
         .Severity = accepted ? SOLIDSYSLOG_SEVERITY_INFORMATIONAL : SOLIDSYSLOG_SEVERITY_WARNING,
@@ -198,5 +216,17 @@ static void report(bool accepted, const char* user, const char* peer)
 
     snprintk(text, sizeof(text), "login %s: user %s from %s", accepted ? "accepted" : "refused", user, peer);
     printk("%s\n", text);
-    SolidSyslogChannel_Log(SolidSyslogZephyrLogger_GetChannel(), &message);
+    SolidSyslogChannel_LogWithSd(SolidSyslogZephyrLogger_GetChannel(), &message, own, ARRAY_SIZE(own));
+}
+
+/* The channel calls this during the call above, on this thread and in user
+ * mode, and writes what it is given on this thread's stack. */
+static void write_attempt(struct SolidSyslogStructuredData* self, struct SolidSyslogSdElement* element)
+{
+    const struct attempt_data* attempt = CONTAINER_OF(self, struct attempt_data, data);
+
+    SolidSyslogSdElement_Begin(element, "login", EXAMPLE_ENTERPRISE_NUMBER);
+    SolidSyslogSdValue_String(SolidSyslogSdElement_Param(element, "user"), attempt->user);
+    SolidSyslogSdValue_String(SolidSyslogSdElement_Param(element, "from"), attempt->peer);
+    SolidSyslogSdElement_End(element);
 }
