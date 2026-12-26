@@ -7,6 +7,7 @@ target_sources(app PRIVATE
   src/main.c
   src/boot_count.c
   src/credentials.c
+  src/crypto_locks.c
   src/login.c
   src/page.c
   src/reset_cause.c
@@ -14,6 +15,10 @@ target_sources(app PRIVATE
   src/wall_clock.c
   src/web_server.c
 )
+
+# Mbed TLS is built with the configuration and the lock types in mbedtls/,
+# which app/prj.conf names, so its build has to find them.
+zephyr_include_directories(mbedtls)
 
 # Zephyr's HTTP server finds a service's resources in a linker section named
 # after the service. sections-rom.ld places it for Zephyr's linker script, and

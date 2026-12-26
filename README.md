@@ -113,6 +113,15 @@ The application already had the rest of what the logger needs from Zephyr:
 sockets, TLS, a hostname and the time of day. It gained one TLS context for
 the logger's connection.
 
+One addition is not SolidSyslog's own. The application now has two threads
+that make TLS connections, the HTTP server's and the logger's, and Zephyr
+builds Mbed TLS and PSA Crypto with no locking. Left so, one thread
+interrupting the other inside the library corrupts its heap, and the device
+stops. `app/mbedtls/` turns the library's own locking on, and
+`app/src/crypto_locks.c` gives it Zephyr's mutex to lock with. An
+application whose TLS was all on one thread needs the same when a logger
+that sends over TLS joins it.
+
 While the collector is away the logger keeps the newest records in a buffer
 in RAM, sized for eight of the longest, and sends them when it is back, with
 records of its own that say delivery failed and was restored. A restart
@@ -156,8 +165,8 @@ built again to take the new ones.
 ## Run it under QEMU
 
 Start the collector first, in a terminal of its own. It prints each record
-it receives, and takes them only from a device whose certificate the
-example's authority issued:
+it receives, and on its TLS port it takes them only from a device whose
+certificate the example's authority issued:
 
 ```sh
 python collector/collector.py --tls-certificate certificates/collector.pem \
@@ -283,6 +292,7 @@ workspace's virtual environment is active.
 | `app/prj.conf` | what the application turns on in Zephyr, and why |
 | `app/boards/` | what differs by board: addresses, and the flash under QEMU |
 | `app/src/` | the application |
+| `app/mbedtls/` | what turns on Mbed TLS's locking, for an application with two threads in TLS |
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login and signs out |
