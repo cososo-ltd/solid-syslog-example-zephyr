@@ -456,8 +456,14 @@ on the path. The console is the ST-LINK's serial port, at 115200 baud:
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
 WARNING: Using an insecure PSA ITS encryption key provider.
-started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
+[00:00:00.055,000] <inf> phy_mii: PHY (0) ID 7C131
+[00:00:00.067,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
+[00:00:00.182,000] <inf> fs_zms: 2 Sectors of 262144 bytes
+[00:00:00.182,000] <inf> fs_zms: alloc wra: 0, 3de50
+[00:00:00.182,000] <inf> fs_zms: data wra: 0, 1787
+started on nucleo_f767zi/stm32f767xx: start 40, reset cause: software
 https server started on port 443
+[00:00:01.757,000] <inf> phy_mii: PHY (0) Link speed 100 Mb, full duplex
 ```
 
 The page is on port 443 of the board's address. The check is given the
