@@ -4,7 +4,8 @@ An example of adding
 [SolidSyslog](https://github.com/cososo-ltd/solid-syslog) to a Zephyr
 application. The application is a networked device that serves one page over
 HTTPS and takes a login. With SolidSyslog added, it sends a record of each
-start, login and sign-out to a syslog collector over mutual TLS.
+start, login and sign-out to a syslog collector over mutual TLS, and keeps
+each record on flash, encrypted, until the collector has it.
 
 It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 
@@ -104,14 +105,49 @@ the application holds no code that sets one up.
    the record is made on the thread's privileged stack, so `app/prj.conf`
    raises `CONFIG_PRIVILEGED_STACK_SIZE` from Zephyr's default.
 
+6. **The logger keeps its records in a store.** `app/prj.conf` puts the
+   store directly on a flash partition, with no filesystem, and has each
+   record encrypted there:
+
+   ```text
+   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_FLASH=y
+   CONFIG_PSA_WANT_ALG_GCM=y
+   CONFIG_PSA_WANT_KEY_TYPE_AES=y
+   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_POLICY_AES_GCM=y
+   CONFIG_SOLIDSYSLOG_ZEPHYR_LOGGER_STORE_KEY_ID=0x30000001
+   ```
+
+   Each board's overlay says which partition, and the store takes all of it:
+
+   ```dts
+   chosen {
+       solidsyslog,store-partition = &store_partition;
+   };
+   ```
+
+   The key is one the device makes at its first start, which PSA Crypto
+   keeps under that id. `store_key.c` makes it, and then tells the logger
+   that its store can be used:
+
+   ```c
+   SolidSyslogZephyrLogger_SetStoreReady(status == PSA_SUCCESS);
+   ```
+
+   Until it is told so the logger sends nothing: a store that encrypts its
+   records does not pass them on without their key. A device that cannot
+   make its key says so on its console, and its records stay in the logger's
+   buffer in RAM, which is sized for eight of the longest and keeps the
+   newest.
+
 Every record carries the three structured data elements RFC 5424 defines.
 The logger adds `meta` itself. `origin` and `timeQuality` are two more
 switches in `app/prj.conf`, and for the second the logger asks the
 application whether its clock is synchronised, which `wall_clock.c` answers.
 
 The application already had the rest of what the logger needs from Zephyr:
-sockets, TLS, a hostname and the time of day. It gained one TLS context for
-the logger's connection.
+sockets, TLS, a hostname, the time of day, the flash map, and PSA Crypto with
+secure storage for its keys. It gained one TLS context for the logger's
+connection.
 
 One addition is not SolidSyslog's own. The application now has two threads
 that make TLS connections, the HTTP server's and the logger's, and Zephyr
@@ -122,10 +158,10 @@ stops. `app/mbedtls/` turns the library's own locking on, and
 application whose TLS was all on one thread needs the same when a logger
 that sends over TLS joins it.
 
-While the collector is away the logger keeps the newest records in a buffer
-in RAM, sized for eight of the longest, and sends them when it is back, with
-records of its own that say delivery failed and was restored. A restart
-loses what the buffer holds.
+A record waits in the store until the collector has it. One made while the
+collector is away is sent when it is back, with records of the logger's own
+that say delivery failed and was restored, and it is sent then even if the
+device has restarted in between.
 
 SolidSyslog's
 [setup page for Zephyr](https://github.com/cososo-ltd/solid-syslog/blob/main/docs/platforms/zephyr/setup.md)
@@ -186,6 +222,7 @@ The console shows the device start:
 *** Booting Zephyr OS build v4.5.1 ***
 WARNING: Using an insecure PSA ITS encryption key provider.
 started on mps2/an385: start 1, reset cause: not known
+made the store's key
 made the session key
 https server started on port 443
 ```
@@ -224,12 +261,41 @@ Under QEMU the device reaches the PC as `10.0.2.2`, which is where
 
 Ctrl+A then X stops QEMU.
 
+To see the store at work, stop the collector, run `check_page.py` again,
+give the records a few seconds to reach the flash, and stop QEMU. Then start
+the collector and `west build -t run`: the collector prints the records of
+the logins it missed, ahead of the new start's. The flash they waited on is
+the file `example-flash.img` in the build directory, and it does not show
+their text.
+
 The application reaches its network through QEMU's user-mode network. On
 Linux the QEMU that comes with the Zephyr SDK has one. On Windows and macOS it
 does not: install QEMU itself and set `QEMU_BIN_PATH` to the directory that
 holds `qemu-system-arm` before the first build.
 
 ## Run it on the NUCLEO-F767ZI
+
+The store is on a Winbond W25Q128 flash in a breakout, Adafruit's 5643, wired
+to the board's CN8 and CN9 connectors:
+
+| Signal | Pin | Connector | Breakout pad |
+| --- | --- | --- | --- |
+| 3V3 | - | CN8 pin 7 | `VIN` |
+| GND | - | CN9 pin 12 | `GND` |
+| SCK | PE2 | CN9 pin 14 | `SCK` |
+| MISO | PE5 | CN9 pin 18 | `MISO` |
+| MOSI | PE6 | CN9 pin 20 | `MOSI` |
+| chip select | PE3 | CN9 pin 22 | `CS` |
+
+The board's own flash is the processor's, and it does not suit a store: an
+erase of one of its 256 KB sectors took 1.96 s, measured, and the processor
+runs nothing while it lasts, so the device stops and its clock falls behind.
+An erase of one of the W25Q128's 4 KB sectors took 100 ms, and the device
+carries on through it.
+
+A board without the breakout still runs. The logger sends one record of its
+own, `NOR_FLASH_IO_FAILED`, and then sends the application's records with no
+store to keep them in.
 
 `app/boards/nucleo_f767zi.conf` holds placeholder addresses. Give the board's
 own when building, with the PC's as its collector:
@@ -290,13 +356,13 @@ workspace's virtual environment is active.
 | --- | --- |
 | `west.yml` | the workspace: Zephyr and the modules the application builds against |
 | `app/prj.conf` | what the application turns on in Zephyr, and why |
-| `app/boards/` | what differs by board: addresses, and the flash under QEMU |
+| `app/boards/` | what differs by board: addresses, and the flash and its partitions |
 | `app/src/` | the application |
 | `app/mbedtls/` | what turns on Mbed TLS's locking, for an application with two threads in TLS |
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login and signs out |
-| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page and the records it sends, before and after a restart |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, and that records made with no collector wait encrypted on the flash and are sent after a restart |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, which prints the records the device sends |
 
