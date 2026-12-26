@@ -9,6 +9,8 @@ target_sources(app PRIVATE
   src/collector.c
   src/credentials.c
   src/crypto_locks.c
+  src/device_settings.c
+  src/form.c
   src/login.c
   src/page.c
   src/reset_cause.c

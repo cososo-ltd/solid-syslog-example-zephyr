@@ -10,6 +10,16 @@ config EXAMPLE_HTTPS_PORT
 	help
 	  The TCP port the device's HTTPS server listens on.
 
+config EXAMPLE_LOCATION
+	string "Where the device is installed"
+	default "not set"
+	help
+	  What the device's page shows as its location until someone signed
+	  in changes it. The build cannot know where a device will be put, so
+	  this is the device's one setting of its own: a signed-in user
+	  changes it on the page, and the change is kept across a restart.
+	  At most 32 characters.
+
 config EXAMPLE_COLLECTOR_HOST
 	string "Collector the device sends its records to"
 	default ""

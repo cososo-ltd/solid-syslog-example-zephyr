@@ -12,6 +12,9 @@
 /* Room for the peer's address as text, with its port. */
 #define LOGIN_PEER_SIZE 24
 
+/* The device's one user. */
+#define LOGIN_USER "admin"
+
 /* Lets the login's thread log. Called once, before the server starts. */
 void login_start(void);
 

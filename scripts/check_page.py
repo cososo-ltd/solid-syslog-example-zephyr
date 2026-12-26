@@ -9,6 +9,13 @@ browser given certificates/ca.pem would, and then that:
     browser back to the page
   - the page fetched with that cookie says the browser is signed in
   - the page fetched with a cookie the device did not sign offers the form
+  - a setting sent without a session is refused, and changes nothing
+  - a setting sent with the session is changed, and the page shows what was
+    typed as text, whatever characters it has
+  - a setting too long to take is refused, and changes nothing
+  - a form with a zero byte in it is refused, and changes nothing
+  - restoring the settings is refused without a session, and with it
+    returns them to the build's values
   - signing out without a session ends nobody's
   - signing out tells the browser to drop the cookie, and the page fetched
     with that cookie afterwards offers the form
@@ -22,12 +29,13 @@ is for:
     python check_page.py --address 192.0.2.10 --port 443 --name zephyr-nucleo
 
 --keep-session writes the cookie of that last login to a file, since signing
-out ended the session of the one before. --with-session checks only that the
-page fetched with the cookie in that file is signed in, which is how to see
-that a session outlasts a restart of the device. It does so only where the
-device knew the time of day when the session was made and knows it again
-after the restart: --wait-for-time gives the device some seconds to learn it,
-and checks that it has.
+out ended the session of the one before, and leaves the location changed.
+--with-session checks only that the page fetched with the cookie in that file
+is signed in and shows that location, and then restores the settings, which
+is how to see that a session and a setting outlast a restart of the device.
+A session does so only where the device knew the time of day when the session
+was made and knows it again after the restart: --wait-for-time gives the
+device some seconds to learn it, and checks that it has.
 
 --wait gives a device that has only just started some seconds to begin
 answering before the checks are made.
@@ -35,6 +43,7 @@ answering before the checks are made.
 
 import argparse
 import collections
+import html
 import http.client
 import pathlib
 import re
@@ -42,6 +51,7 @@ import socket
 import ssl
 import sys
 import time
+import urllib.parse
 
 import app_version
 
@@ -63,6 +73,16 @@ SECONDS_BETWEEN_TRIES = 0.5
 TIME_ROW = re.compile(r"<th>Time</th><td>([^<]*)</td>")
 # The row that shows the application's version, from the same file.
 VERSION_ROW = re.compile(r"<th>Version</th><td>([^<]*)</td>")
+# The row that shows where the device is installed, which is its setting.
+LOCATION_ROW = re.compile(r"<th>Location</th><td>([^<]*)</td>")
+# What CONFIG_EXAMPLE_LOCATION in app/Kconfig gives the location until it is
+# changed, and the most characters app/src/device_settings.c lets it have.
+LOCATION_BUILT = "not set"
+LOCATION_LONGEST = 32
+# A location with the characters a form encodes and the ones HTML reads as
+# its own, and the one left for a restart to keep.
+LOCATION_TYPED = "Plant room 2 <west> & 'up'"
+LOCATION_TO_KEEP = "Kept through a restart"
 # The login form, and what the page says in its place to a browser that is
 # signed in, from the same file.
 LOGIN_FORM = 'action="/login"'
@@ -88,6 +108,16 @@ class Device:
 
     def post_logout(self, cookie):
         return self._request("POST", "/logout", None, cookie)
+
+    def post_settings(self, settings, cookie):
+        return self._request("POST", "/settings", urllib.parse.urlencode(settings), cookie)
+
+    def post_settings_as_sent(self, form, cookie):
+        """The form goes as it is given, with nothing in it encoded."""
+        return self._request("POST", "/settings", form, cookie)
+
+    def post_restore(self, cookie):
+        return self._request("POST", "/settings/restore", None, cookie)
 
     def _request(self, method, path, body, cookie):
         headers = {"Host": self._name}
@@ -157,6 +187,7 @@ def main():
         checks += login_checks
         if arguments.keep_session and cookie:
             pathlib.Path(arguments.keep_session).write_text(cookie + "\n", encoding="ascii")
+            checks += _checks_of_leaving_a_setting(device, cookie)
 
     for passed, what in checks:
         print(f"{'PASS' if passed else 'FAIL'}  {what}")
@@ -206,6 +237,13 @@ def _version_shown(page):
     return row.group(1).strip() if row else ""
 
 
+def _location_shown(page):
+    """What the page's Location row holds, as the browser would show it, or
+    nothing where the page has no such row."""
+    row = LOCATION_ROW.search(page)
+    return html.unescape(row.group(1)) if row else ""
+
+
 def _checks_of_the_login(device, name):
     answer = device.get()
     checks = [
@@ -228,8 +266,45 @@ def _checks_of_the_login(device, name):
 
     answer = device.get(UNSIGNED_SESSION)
     checks.append((LOGIN_FORM in answer.page, "a cookie the device did not sign is not a session"))
+    checks += _checks_of_the_settings(device, session)
     signing_out_checks, session = _checks_of_signing_out(device, session)
     return checks + signing_out_checks, session
+
+
+def _checks_of_the_settings(device, session):
+    before = _location_shown(device.get().page)
+    answer = device.post_settings({"location": LOCATION_TYPED}, UNSIGNED_SESSION)
+    untouched = answer.status == 403 and _location_shown(device.get().page) == before
+    checks = [(untouched, "a setting sent without a session is refused, and changes nothing")]
+
+    answer = device.post_settings({"location": LOCATION_TYPED}, session)
+    page = device.get().page
+    changed = answer.status == 303 and answer.location == "/" and _location_shown(page) == LOCATION_TYPED
+    checks.append((changed, "a setting sent with the session is changed"))
+    checks.append(("<west>" not in page, "and the page shows what was typed as text"))
+
+    answer = device.post_settings({"location": "x" * (LOCATION_LONGEST + 1)}, session)
+    untouched = answer.status == 400 and _location_shown(device.get().page) == LOCATION_TYPED
+    checks.append((untouched, "a setting too long to take is refused, and changes nothing"))
+
+    answer = device.post_settings_as_sent("location=Plant\x00room", session)
+    untouched = answer.status == 400 and _location_shown(device.get().page) == LOCATION_TYPED
+    checks.append((untouched, "a form with a zero byte in it is refused, and changes nothing"))
+
+    answer = device.post_restore(UNSIGNED_SESSION)
+    untouched = answer.status == 403 and _location_shown(device.get().page) == LOCATION_TYPED
+    checks.append((untouched, "restoring the settings without a session is refused"))
+
+    answer = device.post_restore(session)
+    restored = answer.status == 303 and _location_shown(device.get().page) == LOCATION_BUILT
+    checks.append((restored, "restoring the settings returns them to the build's values"))
+    return checks
+
+
+def _checks_of_leaving_a_setting(device, session):
+    answer = device.post_settings({"location": LOCATION_TO_KEEP}, session)
+    left = answer.status == 303 and _location_shown(device.get().page) == LOCATION_TO_KEEP
+    return [(left, "the location is left changed, for a restart to keep")]
 
 
 def _session_given(answer):
@@ -260,7 +335,15 @@ def _checks_of_signing_out(device, session):
 
 def _checks_of_a_kept_session(device, cookie):
     answer = device.get(cookie)
-    return [(SIGNED_IN in answer.page, "the page fetched with the kept cookie is signed in")]
+    checks = [
+        (SIGNED_IN in answer.page, "the page fetched with the kept cookie is signed in"),
+        (_location_shown(answer.page) == LOCATION_TO_KEEP, "the location changed before the restart was kept"),
+    ]
+
+    answer = device.post_restore(cookie)
+    restored = answer.status == 303 and _location_shown(device.get().page) == LOCATION_BUILT
+    checks.append((restored, "restoring the settings returns them to the build's values"))
+    return checks
 
 
 if __name__ == "__main__":

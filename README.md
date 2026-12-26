@@ -18,6 +18,14 @@ in and offers a button to sign out. A session lasts fifteen minutes unless it
 is signed out of first. On a device that knows the time it outlasts a
 restart, and on one that does not it ends with the restart.
 
+A browser that is signed in is also shown the device's settings, which are
+what whoever installs the device sets on its page, where the rest is set in
+the build. There is one, the location: a line of text the page shows. A
+setting that is changed outlasts a restart, and a button restores every
+setting to the value the build gave it, which for the location is
+`CONFIG_EXAMPLE_LOCATION`. A setting sent with no session is refused, and so
+is one the device cannot take, and neither changes anything.
+
 Each thing it does uses a part of Zephyr:
 
 | The application | Zephyr |
@@ -26,7 +34,7 @@ Each thing it does uses a part of Zephyr:
 | over HTTPS | TLS sockets on Mbed TLS, with the device's certificate and key as TLS credentials |
 | shows the time | SNTP, asked again until it answers, and the DNS resolver for the server's name |
 | names itself | the network hostname |
-| counts its starts | settings, on a flash partition |
+| counts its starts, and keeps its settings | settings, on a flash partition |
 | signs a session | PSA Crypto, with a key that secure storage keeps across a restart |
 | checks a login | a thread in user mode |
 | says why it restarted | the hardware information driver |
@@ -257,28 +265,34 @@ QEMU passes port 8443 of the PC to the device, so the page is at
 the certificate, unless it is given `certificates/ca.pem` to trust. The user
 is `admin` and the password is `example-only`.
 
-From another terminal, this fetches the page, tries the login and signs out,
-checking the certificate as it goes:
+From another terminal, this fetches the page, tries the login, changes the
+location and restores it, and signs out, checking the certificate as it goes:
 
 ```sh
 python scripts/check_page.py
 ```
 
-Each login and each sign-out shows on the console, with where it came from:
+Each login, each change of a setting and each sign-out shows on the console,
+with where it came from:
 
 ```text
-login refused: user admin from 10.0.2.2:53283
-login accepted: user admin from 10.0.2.2:53284
-logout from 10.0.2.2:53289
+login refused: user admin from 10.0.2.2:56489
+login accepted: user admin from 10.0.2.2:56490
+setting changed by admin from 10.0.2.2:56497: location "not set" to "Plant room 2 <west> & 'up'"
+setting changed by admin from 10.0.2.2:61297: location "Plant room 2 <west> & 'up'" to "not set"
+logout from 10.0.2.2:61302
+login accepted: user admin from 10.0.2.2:61304
 ```
 
-The collector prints the record of each, and of the start before them:
+The collector prints the record of each login and sign-out, and of the start
+before them:
 
 ```text
-mtls: <29>1 2026-12-25T23:06:22.960283Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="241"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-25T23:06:23.760283Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="321"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:53283
-mtls: <38>1 2026-12-25T23:06:23.840283Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="329"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:53284
-mtls: <38>1 2026-12-25T23:06:24.240283Z zephyr-qemu example-device - LOGOUT [meta sequenceId="4" sysUpTime="369"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:53289
+mtls: <29>1 2026-12-26T17:21:55.102027Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="246"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-26T17:21:55.832027Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="319"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:56489
+mtls: <38>1 2026-12-26T17:21:55.902027Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="327"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:56490
+mtls: <38>1 2026-12-26T17:21:57.322027Z zephyr-qemu example-device - LOGOUT [meta sequenceId="4" sysUpTime="468"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:61302
+mtls: <38>1 2026-12-26T17:21:57.472027Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="5" sysUpTime="483"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:61304
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
@@ -388,8 +402,8 @@ workspace's virtual environment is active.
 | `app/mbedtls/` | what turns on Mbed TLS's locking, for an application with two threads in TLS |
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
-| `scripts/check_page.py` | fetches the page, tries the login and signs out |
-| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, and that records made with no collector wait encrypted on the flash and are sent after a restart |
+| `scripts/check_page.py` | fetches the page, tries the login, changes a setting and restores it, and signs out |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, and that records made with no collector wait encrypted on the flash and are sent after a restart |
 | `scripts/app_version.py` | reads `app/VERSION`, for the two checks above |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, which prints the records the device sends |

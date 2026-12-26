@@ -13,6 +13,7 @@
 #include "boot_count.h"
 #include "collector.h"
 #include "credentials.h"
+#include "device_settings.h"
 #include "login.h"
 #include "reset_cause.h"
 #include "session.h"
@@ -28,6 +29,7 @@ int main(void)
     char start[START_TEXT_SIZE];
 
     boot_count_advance();
+    device_settings_load();
     snprintk(start, sizeof(start), "started on %s: start %u, reset cause: %s", CONFIG_BOARD_TARGET,
              (unsigned int)boot_count(), reset_cause_name());
     printk("%s\n", start);
