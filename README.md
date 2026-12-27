@@ -55,6 +55,7 @@ each commit describes the application as it is there:
 | Stage 1 | sends a record of each event over mutual TLS, and shows SolidSyslog's reports on its console |
 | Stage 2 | keeps each record on flash, encrypted, until the collector has it |
 | Stage 3 | is told where its collector is on its page |
+| Stage 4 | says in every record where it is installed, and in a login's who tried |
 
 What they add is small, because SolidSyslog's Zephyr pack makes the logger
 from Kconfig, and the application holds no code that sets one up.
@@ -138,11 +139,21 @@ from Kconfig, and the application holds no code that sets one up.
 
 5. **Code in user mode logs through the logger's channel.** The login's
    thread cannot reach the logger, which is the point of running it in user
-   mode. It logs each attempt with the same message and another call:
+   mode. It logs each attempt with the same message and another call, and
+   gives the record structured data of its own, which says who tried and
+   from where:
 
    ```c
-   SolidSyslogChannel_Log(SolidSyslogZephyrLogger_GetChannel(), &message);
+   struct attempt_data attempt = {.data = {write_attempt}, .user = user, .peer = peer};
+   struct SolidSyslogStructuredData* own[] = {&attempt.data};
+
+   SolidSyslogChannel_LogWithSd(SolidSyslogZephyrLogger_GetChannel(), &message, own, ARRAY_SIZE(own));
    ```
+
+   The channel calls `write_attempt` during that call, on the login's thread,
+   and the record carries `[login@32473 user="admin" from="10.0.2.2:60871"]`.
+   Code in kernel mode gives a record data of its own the same way, with
+   `SolidSyslog_LogWithSd`.
 
    Two things make that work. The channel lives in a memory partition of its
    own, which `login_start()` adds to the memory domain the thread is in. And
@@ -185,6 +196,34 @@ from Kconfig, and the application holds no code that sets one up.
    make its key says so on its console, and its records stay in the logger's
    buffer in RAM, which is sized for eight of the longest and keeps the
    newest.
+
+7. **Every record says where the device is installed.** The Location
+   setting is the application's, and `app/prj.conf` says the application
+   adds one element of its own to every record:
+
+   ```text
+   CONFIG_SOLIDSYSLOG_LOGGER_STRUCTURED_DATA_COUNT=1
+   ```
+
+   The logger asks for the element as it is created, by calling a function
+   the application defines, and `location.c` answers with an object that
+   holds one function:
+
+   ```c
+   static struct SolidSyslogStructuredData location = {write_location};
+
+   struct SolidSyslogStructuredData* SolidSyslogZephyrLogger_GetStructuredData(size_t index)
+   {
+       ARG_UNUSED(index);
+       return &location;
+   }
+   ```
+
+   The logger calls `write_location` as it makes each record, so the element
+   says what the setting is then: `[location@32473 site="Plant room 2"]`.
+   The records the logger makes of its own accord carry it too. 32473 is the
+   enterprise number IANA keeps for examples, and a product uses its
+   maker's.
 
 Two kinds of people decide where the records go, and the example keeps
 them apart. The engineer decides in the build what must not change in the
@@ -340,13 +379,13 @@ login accepted: user admin from 10.0.2.2:60906
 The collector prints the record of each, and of the start before them:
 
 ```text
-mtls: <29>1 2026-12-26T21:40:09.015685Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="251"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
-mtls: <36>1 2026-12-26T21:40:10.345685Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="383"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:60870
-mtls: <38>1 2026-12-26T21:40:10.465685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="395"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:60871
-mtls: <109>1 2026-12-26T21:40:11.025685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="451"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:60877: location "not set" to "Plant room 2 <west> & 'up'"
-mtls: <109>1 2026-12-26T21:40:12.035685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="5" sysUpTime="552"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:60886: location "Plant room 2 <west> & 'up'" to "not set"
-mtls: <38>1 2026-12-26T21:40:14.125685Z zephyr-qemu example-device - LOGOUT [meta sequenceId="6" sysUpTime="761"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:60904
-mtls: <38>1 2026-12-26T21:40:14.425685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="7" sysUpTime="791"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:60906
+mtls: <29>1 2026-12-26T21:40:09.015685Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="251"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-26T21:40:10.345685Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="383"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60870"] login refused: user admin from 10.0.2.2:60870
+mtls: <38>1 2026-12-26T21:40:10.465685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="395"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60871"] login accepted: user admin from 10.0.2.2:60871
+mtls: <109>1 2026-12-26T21:40:11.025685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="451"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="Plant room 2 <west> & 'up'"] setting changed by admin from 10.0.2.2:60877: location "not set" to "Plant room 2 <west> & 'up'"
+mtls: <109>1 2026-12-26T21:40:12.035685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="5" sysUpTime="552"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] setting changed by admin from 10.0.2.2:60886: location "Plant room 2 <west> & 'up'" to "not set"
+mtls: <38>1 2026-12-26T21:40:14.125685Z zephyr-qemu example-device - LOGOUT [meta sequenceId="6" sysUpTime="761"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] logout from 10.0.2.2:60904
+mtls: <38>1 2026-12-26T21:40:14.425685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="7" sysUpTime="791"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"][login@32473 user="admin" from="10.0.2.2:60906"] login accepted: user admin from 10.0.2.2:60906
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
@@ -366,7 +405,7 @@ collector prints the record of the change, and the device's records from then
 on:
 
 ```text
-mtls: <109>1 2026-12-26T15:33:56.717064Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="620"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:56513: collector-port "6514" to "6515"
+mtls: <109>1 2026-12-26T15:33:56.717064Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="620"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"][location@32473 site="not set"] setting changed by admin from 10.0.2.2:56513: collector-port "6514" to "6515"
 ```
 
 The button that restores the settings sends them to the first collector
