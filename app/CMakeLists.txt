@@ -11,6 +11,7 @@ target_sources(app PRIVATE
   src/crypto_locks.c
   src/device_settings.c
   src/form.c
+  src/location.c
   src/login.c
   src/page.c
   src/reset_cause.c
