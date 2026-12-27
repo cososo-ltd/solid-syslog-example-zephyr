@@ -87,6 +87,11 @@ map="$(cd "$SCRATCH/stack" && MAP_ONLY=1 bash "$TOOLS/sweep.sh" origin/release/0
 check "the map sets the evidence commit aside" test "$(echo "$map" | wc -l)" -eq 3
 check "the map names each stage by its trailer" test "$(echo "$map" | awk '{ printf "%s ", $2 }')" = "baseline send keep "
 check "the map's last commit is the last stage" test "$(echo "$map" | awk 'END { print $3 }')" = "$stages"
+# A tip that changes no file is not the evidence commit, which changes evidence.
+nothing="$(git -C "$SCRATCH/stack" commit-tree "$stages^{tree}" -p "$stages" -m "feat: nothing yet
+
+Stage: nothing")"
+check "a stage that changes nothing is still a stage" test "$(cd "$SCRATCH/stack" && MAP_ONLY=1 bash "$TOOLS/sweep.sh" "$nothing" | wc -l)" -eq 4
 
 # ---- seeded from the release branch ------------------------------------------
 check "next.sh runs with no wip/next" run_next "$NEW_SHA" "$NEW_ZEPHYR" 4.6.0

@@ -38,7 +38,10 @@ fail() { echo "sweep: $*" >&2; exit 1; }
 tip="$(git rev-parse --verify "$REF^{commit}")"
 # A chain is one commit per stage, so a merge anywhere means it is not one.
 [ -z "$(git rev-list --merges "$tip")" ] || fail "$REF is not linear: $(git rev-list --merges "$tip" | head -1) is a merge"
-if [ -z "$(git diff-tree --root --no-commit-id --name-only -r "$tip" | grep -v '^evidence/' || true)" ]; then
+# The evidence commit changes evidence and nothing else. A tip that changes no
+# file is a stage.
+changed="$(git diff-tree --root --no-commit-id --name-only -r "$tip")"
+if [ -n "$changed" ] && [ -z "$(grep -v '^evidence/' <<<"$changed" || true)" ]; then
     tip="$(git rev-parse "$tip^")"
 fi
 [ "$(git rev-list --max-parents=0 "$tip" | wc -l)" -eq 1 ] || fail "$REF has more than one root"
