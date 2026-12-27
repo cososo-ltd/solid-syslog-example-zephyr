@@ -208,6 +208,8 @@ def main():
         if arguments.keep_session and cookie:
             pathlib.Path(arguments.keep_session).write_text(cookie + "\n", encoding="ascii")
             checks += _checks_of_leaving_a_setting(device, cookie)
+        # Last, by when the logger has its own connection to its collector,
+        # which the device holds beside the browsers'.
         checks += _checks_of_browsers_at_once(device)
 
     for passed, what in checks:

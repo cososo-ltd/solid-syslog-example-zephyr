@@ -1,11 +1,11 @@
 # solid-syslog-example-zephyr
 
-A small Zephyr application of the kind SolidSyslog is added to: a networked
-device that serves one page over HTTPS and takes a login. It is the first
-commit of an example of adding
+An example of adding
 [SolidSyslog](https://github.com/cososo-ltd/solid-syslog) to a Zephyr
-application, and as it stands it has no SolidSyslog in it. The commits after
-it add it.
+application. The application is a networked device that serves one page over
+HTTPS and takes a login. With SolidSyslog added, it sends a record of each
+start, login, sign-out and change of a setting to a syslog collector over
+mutual TLS.
 
 It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 
@@ -42,6 +42,148 @@ Each thing it does uses a part of Zephyr:
 `app/prj.conf` turns each of these on and says why, and sizes the stacks and
 the network's buffers from what was measured.
 
+## How SolidSyslog was added
+
+This branch is the application's history in five commits, and each one builds
+and runs. The first is the application without SolidSyslog, and the README at
+each commit describes the application as it is there:
+
+| Commit | The application |
+| --- | --- |
+| Baseline | serves its page and takes a login, with no SolidSyslog in it |
+| Stage 1 | sends a record of each event over mutual TLS, and shows SolidSyslog's reports on its console |
+
+What they add is small, because SolidSyslog's Zephyr pack makes the logger
+from Kconfig, and the application holds no code that sets one up.
+
+1. **The manifest names it.** SolidSyslog is a Zephyr module, so a project in
+   `west.yml` is all the build needs to find it:
+
+   ```yaml
+   - name: solid-syslog
+     remote: cososo-ltd
+     revision: 9d2b23c822ebb730afe03c53f6634b2374c5aee9
+     path: modules/lib/solid-syslog
+   ```
+
+2. **`app/prj.conf` turns the logger on**, and says how it sends:
+
+   ```text
+   CONFIG_SOLIDSYSLOG=y
+   CONFIG_SOLIDSYSLOG_LOGGER=y
+   CONFIG_SOLIDSYSLOG_LOGGER_APP_NAME="example-device"
+   CONFIG_SOLIDSYSLOG_LOGGER_UDP=n
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS=y
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_TRUST_TAG=1
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_CLIENT_TAG=2
+   CONFIG_SOLIDSYSLOG_LOGGER_TLS_PEER_NAME="collector.example"
+   ```
+
+   The two tags are Zephyr's TLS credentials. The device's certificate and
+   key were already registered for its page, and naming them as the logger's
+   client tag is what makes the connection mutual TLS. `credentials.c`
+   registers one more: the certificate of the authority that issued the
+   collector's.
+
+3. **The application answers where the collector is.** The logger keeps no
+   copy of the application's settings. It asks, by calling two functions the
+   application defines, and `collector.c` answers. The logger takes records
+   from the first call and holds them while the host it is given is empty,
+   which is until `main()` has registered the credentials:
+
+   ```c
+   void SolidSyslogZephyrLogger_GetCollector(struct SolidSyslogZephyrLoggerCollector* collector)
+   {
+       if (atomic_get(&collector_is_named) != 0)
+       {
+           snprintk(collector->Host, sizeof(collector->Host), "%s", CONFIG_EXAMPLE_COLLECTOR_HOST);
+       }
+   }
+
+   uint32_t SolidSyslogZephyrLogger_GetCollectorVersion(void)
+   {
+       return (uint32_t)atomic_get(&collector_is_named);
+   }
+   ```
+
+   The logger asks for the second before each record it sends, and for the
+   first only when that number has moved. The host is the build's, in each
+   board's file under `app/boards/`.
+
+4. **Code in kernel mode logs to the logger.** `main()` logs the start, and
+   the server's thread logs a sign-out. The call makes the record and returns,
+   and the logger's own thread sends it:
+
+   ```c
+   const struct SolidSyslogMessage message = {
+       .Facility = SOLIDSYSLOG_FACILITY_AUTH,
+       .Severity = SOLIDSYSLOG_SEVERITY_INFORMATIONAL,
+       .MessageId = "LOGOUT",
+       .Msg = text,
+   };
+
+   SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
+   ```
+
+5. **Code in user mode logs through the logger's channel.** The login's
+   thread cannot reach the logger, which is the point of running it in user
+   mode. It logs each attempt with the same message and another call:
+
+   ```c
+   SolidSyslogChannel_Log(SolidSyslogZephyrLogger_GetChannel(), &message);
+   ```
+
+   Two things make that work. The channel lives in a memory partition of its
+   own, which `login_start()` adds to the memory domain the thread is in. And
+   the record is made on the thread's privileged stack, so `app/prj.conf`
+   raises `CONFIG_PRIVILEGED_STACK_SIZE` from Zephyr's default.
+
+A change to any setting is a record, made in the one function that changes
+one, and it says who changed what, from what and to what.
+
+Every record carries the three structured data elements RFC 5424 defines.
+The logger adds `meta` itself. `origin` and `timeQuality` are two more
+switches in `app/prj.conf`, and for the second the logger asks the
+application whether its clock is synchronised, which `wall_clock.c` answers.
+
+The version in `origin` is the application's own. `app/VERSION` states it
+once, where Zephyr expects an application's version. The page shows it from
+`<zephyr/app_version.h>`, and the logger sends the same one as `swVersion`.
+Nothing in `app/prj.conf` repeats it.
+
+The application already had the rest of what the logger needs from Zephyr:
+sockets, TLS, a hostname and the time of day. It gained one TLS context for
+the logger's connection, and key slots in PSA Crypto for it: a TLS session
+holds five, and the default count has room for the three clients' sessions
+and not for a fourth.
+
+One addition is not SolidSyslog's own. The application now has two threads
+that make TLS connections, the HTTP server's and the logger's, and Zephyr
+builds Mbed TLS and PSA Crypto with no locking. Left so, one thread
+interrupting the other inside the library corrupts its heap, and the device
+stops. `app/mbedtls/` turns the library's own locking on, and
+`app/src/crypto_locks.c` gives it Zephyr's mutex to lock with. An
+application whose TLS was all on one thread needs the same when a logger
+that sends over TLS joins it.
+
+What SolidSyslog cannot do it reports to an error handler, and the logger
+installs one that writes each report to Zephyr's log. `app/prj.conf` turns
+the log on, so a collector that does not answer shows on the console:
+
+```text
+[00:00:05.590,000] <wrn> solidsyslog: ZephyrStream: STREAM_CONNECT_FAILED (769) CONNECT_REFUSED (6), native 116
+[00:00:05.590,000] <wrn> solidsyslog: StreamSender: SENDER_DELIVERY_FAILED (257) DELIVERY_FAILED (6)
+```
+
+While the collector is away the logger keeps the newest records in a buffer
+in RAM, sized for eight of the longest, and sends them when it is back, with
+records of its own that say delivery failed and was restored. A restart
+loses what the buffer holds.
+
+SolidSyslog's
+[setup page for Zephyr](https://github.com/cososo-ltd/solid-syslog/blob/main/docs/platforms/zephyr/setup.md)
+has every option the logger takes.
+
 ## Set up
 
 The application builds in a west workspace of its own, which its manifest
@@ -75,6 +217,17 @@ for the name each board's file in `app/boards/` gives the device.
 
 ## Run it under QEMU
 
+Start the collector first, in a terminal of its own. It prints each record
+it receives, and on its TLS port it takes them only from a device whose
+certificate the example's authority issued:
+
+```sh
+python collector/collector.py --tls-certificate certificates/collector.pem \
+  --tls-key certificates/collector-key.pem --client-ca certificates/ca.pem
+```
+
+Then build the application and run it:
+
 ```sh
 west build -p auto -b mps2/an385 app
 west build -t run
@@ -88,7 +241,14 @@ WARNING: Using an insecure PSA ITS encryption key provider.
 started on mps2/an385: start 1, reset cause: not known
 made the session key
 https server started on port 443
+[00:00:02.420,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
+[00:00:02.430,000] <inf> fs_zms: 16 Sectors of 4096 bytes
+[00:00:02.430,000] <inf> fs_zms: alloc wra: 0, fc0
+[00:00:02.430,000] <inf> fs_zms: data wra: 0, 0
 ```
+
+The lines with a time before them are Zephyr's log, which is where
+SolidSyslog's own reports go.
 
 QEMU passes port 8443 of the PC to the device, so the page is at
 <https://localhost:8443/>. A browser warns that it does not know who issued
@@ -114,6 +274,21 @@ logout from 10.0.2.2:60904
 login accepted: user admin from 10.0.2.2:60906
 ```
 
+The collector prints the record of each, and of the start before them:
+
+```text
+mtls: <29>1 2026-12-26T21:40:09.015685Z zephyr-qemu example-device - START [meta sequenceId="1" sysUpTime="251"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] started on mps2/an385: start 1, reset cause: not known
+mtls: <36>1 2026-12-26T21:40:10.345685Z zephyr-qemu example-device - LOGIN_REFUSED [meta sequenceId="2" sysUpTime="383"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login refused: user admin from 10.0.2.2:60870
+mtls: <38>1 2026-12-26T21:40:10.465685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="3" sysUpTime="395"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:60871
+mtls: <109>1 2026-12-26T21:40:11.025685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="451"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:60877: location "not set" to "Plant room 2 <west> & 'up'"
+mtls: <109>1 2026-12-26T21:40:12.035685Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="5" sysUpTime="552"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:60886: location "Plant room 2 <west> & 'up'" to "not set"
+mtls: <38>1 2026-12-26T21:40:14.125685Z zephyr-qemu example-device - LOGOUT [meta sequenceId="6" sysUpTime="761"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] logout from 10.0.2.2:60904
+mtls: <38>1 2026-12-26T21:40:14.425685Z zephyr-qemu example-device - LOGIN_ACCEPTED [meta sequenceId="7" sysUpTime="791"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] login accepted: user admin from 10.0.2.2:60906
+```
+
+Under QEMU the device reaches the PC as `10.0.2.2`, which is where
+`app/boards/mps2_an385.conf` says its collector is.
+
 Ctrl+A then X stops QEMU.
 
 The application reaches its network through QEMU's user-mode network. On
@@ -124,14 +299,15 @@ holds `qemu-system-arm` before the first build.
 ## Run it on the NUCLEO-F767ZI
 
 `app/boards/nucleo_f767zi.conf` holds placeholder addresses. Give the board's
-own when building:
+own when building, with the PC's as its collector:
 
 ```sh
 west build -p auto -b nucleo_f767zi app -- \
   -DCONFIG_NET_CONFIG_MY_IPV4_ADDR=\"192.0.2.10\" \
   -DCONFIG_NET_CONFIG_MY_IPV4_NETMASK=\"255.255.255.0\" \
   -DCONFIG_NET_CONFIG_MY_IPV4_GW=\"192.0.2.1\" \
-  -DCONFIG_NET_CONFIG_SNTP_INIT_SERVER=\"192.0.2.1\"
+  -DCONFIG_NET_CONFIG_SNTP_INIT_SERVER=\"192.0.2.1\" \
+  -DCONFIG_EXAMPLE_COLLECTOR_HOST=\"192.0.2.1\"
 west flash
 ```
 
@@ -141,8 +317,14 @@ on the path. The console is the ST-LINK's serial port, at 115200 baud:
 ```text
 *** Booting Zephyr OS build v4.5.1 ***
 WARNING: Using an insecure PSA ITS encryption key provider.
-started on nucleo_f767zi/stm32f767xx: start 2, reset cause: reset pin
+[00:00:00.055,000] <inf> phy_mii: PHY (0) ID 7C131
+[00:00:00.067,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
+[00:00:00.182,000] <inf> fs_zms: 2 Sectors of 262144 bytes
+[00:00:00.182,000] <inf> fs_zms: alloc wra: 0, 3de50
+[00:00:00.182,000] <inf> fs_zms: data wra: 0, 1787
+started on nucleo_f767zi/stm32f767xx: start 40, reset cause: software
 https server started on port 443
+[00:00:01.757,000] <inf> phy_mii: PHY (0) Link speed 100 Mb, full duplex
 ```
 
 The page is on port 443 of the board's address. The check is given the
@@ -151,6 +333,22 @@ board's name, which is the name it checks the certificate for:
 ```sh
 python scripts/check_page.py --address 192.0.2.10 --port 443 --name zephyr-nucleo
 ```
+
+For the board the collector listens on the PC's address on the board's
+network, and the PC's firewall has to let the board reach port 6514 there:
+
+```sh
+python collector/collector.py --bind 192.0.2.1 \
+  --tls-certificate certificates/collector.pem \
+  --tls-key certificates/collector-key.pem --client-ca certificates/ca.pem
+```
+
+A board that starts before its SNTP server has answered does not yet know
+the time, and until it does it cannot tell that the collector's certificate
+is in date, so it refuses the collector. The records wait. Once the time is
+known the collector shows them: the start, with no timestamp and
+`isSynced="0"`, and records of the logger's own that say a handshake failed
+and delivery was restored.
 
 ## In VS Code
 
@@ -165,17 +363,18 @@ workspace's virtual environment is active.
 | Path | Holds |
 | --- | --- |
 | `west.yml` | the workspace: Zephyr and the modules the application builds against |
-| `app/VERSION` | the application's version, which the page shows |
+| `app/VERSION` | the application's version, which the page shows and its records carry |
 | `app/prj.conf` | what the application turns on in Zephyr, and why |
 | `app/boards/` | what differs by board: its name and addresses, and the flash and its partitions |
 | `app/src/` | the application |
+| `app/mbedtls/` | what turns on Mbed TLS's locking, for an application with two threads in TLS |
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login, changes a setting and restores it, and signs out |
-| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, and that a session and a setting outlast a restart |
-| `scripts/app_version.py` | reads `app/VERSION`, for the check of the page |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, and that a record of each event reaches the collector over mutual TLS, the first of them once a collector that started late is there |
+| `scripts/app_version.py` | reads `app/VERSION`, for the two checks above |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
-| `collector/` | a small syslog collector, for the commits that add SolidSyslog |
+| `collector/` | a small syslog collector, which prints the records the device sends |
 
 ## An example's shortcuts
 
@@ -199,3 +398,8 @@ This example's own code is [0BSD](LICENSE) - completely open, no conditions.
 
 Zephyr and the modules `west.yml` names are fetched by `west update` under
 their own licenses, and are not redistributed here.
+
+SolidSyslog is one of them. It is offered under three alternative licenses,
+which its own
+[LICENSE.md](https://github.com/cososo-ltd/solid-syslog/blob/main/LICENSE.md)
+sets out.

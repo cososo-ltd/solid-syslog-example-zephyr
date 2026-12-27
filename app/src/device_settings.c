@@ -11,11 +11,18 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "form.h"
 
 #define KEY_PREFIX "example/setting/"
 #define KEY_SIZE (sizeof(KEY_PREFIX) + 16)
 #define LOCATION_LONGEST 32
+
+/* Room for the record of a change: who made it, the setting's name, and its
+ * value before and after. */
+#define CHANGE_TEXT_SIZE (96 + (2 * DEVICE_SETTING_VALUE_SIZE))
 
 struct setting
 {
@@ -35,6 +42,7 @@ static bool read_wanted(const char* form, size_t setting, char* wanted);
 static enum device_settings_answer change_to(char wanted[][DEVICE_SETTING_VALUE_SIZE], const char* by);
 static bool keep(size_t setting, const char* value);
 static void set(size_t setting, const char* value, const char* by);
+static void log_the_change(const char* text);
 static bool forget(size_t setting);
 static bool is_printable(const char* value);
 
@@ -180,11 +188,30 @@ static bool keep(size_t setting, const char* value)
     return result == 0;
 }
 
-/* Says on the console what changed and who changed it, then changes it. */
+/* The one place a setting changes, so the one place a change is recorded:
+ * what changed, from what to what, and who changed it. */
 static void set(size_t setting, const char* value, const char* by)
 {
-    printk("setting changed by %s: %s \"%s\" to \"%s\"\n", by, settings[setting].name, values[setting], value);
+    char text[CHANGE_TEXT_SIZE];
+
+    snprintk(text, sizeof(text), "setting changed by %s: %s \"%s\" to \"%s\"", by, settings[setting].name,
+             values[setting], value);
+    printk("%s\n", text);
+
     snprintk(values[setting], sizeof(values[setting]), "%s", value);
+    log_the_change(text);
+}
+
+static void log_the_change(const char* text)
+{
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUDIT,
+        .Severity = SOLIDSYSLOG_SEVERITY_NOTICE,
+        .MessageId = "SETTING_CHANGED",
+        .Msg = text,
+    };
+
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
 
 enum device_settings_answer device_settings_restore(const char* by)

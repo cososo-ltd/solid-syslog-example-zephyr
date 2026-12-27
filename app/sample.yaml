@@ -1,8 +1,9 @@
 sample:
   name: Example device
 common:
-  # Twister reads the console, and nothing fetches the page. The scenario
-  # passes when the image starts and says it has started its server.
+  # Twister reads the console. Nothing fetches the page, and no collector is
+  # there for the records. The scenario passes when the image starts and says
+  # it has started its server.
   harness: console
   harness_config:
     type: one_line
