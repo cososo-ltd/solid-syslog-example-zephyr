@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.20.0)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(example_device LANGUAGES C)
+
+target_sources(app PRIVATE
+  src/main.c
+  src/boot_count.c
+  src/credentials.c
+  src/device_settings.c
+  src/form.c
+  src/login.c
+  src/page.c
+  src/reset_cause.c
+  src/session.c
+  src/wall_clock.c
+  src/web_server.c
+)
+
+# Zephyr's HTTP server finds a service's resources in a linker section named
+# after the service. sections-rom.ld places it for Zephyr's linker script, and
+# the lines after it do the same for a build that has CMake write the script.
+zephyr_linker_sources(SECTIONS sections-rom.ld)
+zephyr_linker_section(NAME http_resource_desc_example_service
+  KVMA RAM_REGION GROUP RODATA_REGION)
+
+# The device's certificate and private key are built into the application.
+# certificates/make_certificates.py makes them.
+set(certificates ${CMAKE_CURRENT_SOURCE_DIR}/../certificates)
+foreach(file device.pem device-key.pem)
+  if(NOT EXISTS ${certificates}/${file})
+    message(FATAL_ERROR
+      "certificates/${file} is not there. Make it with: "
+      "python certificates/make_certificates.py")
+  endif()
+  generate_inc_file_for_target(
+    app ${certificates}/${file} ${ZEPHYR_BINARY_DIR}/include/generated/${file}.inc)
+endforeach()

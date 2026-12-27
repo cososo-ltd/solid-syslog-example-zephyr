@@ -1,0 +1,6 @@
+# west build's default output, wherever it is run from.
+build/
+# twister's output.
+twister-out*/
+# What Python leaves beside a script it has run.
+__pycache__/
