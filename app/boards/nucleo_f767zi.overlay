@@ -1,0 +1,25 @@
+/* ST's NUCLEO-F767ZI. Zephyr's build takes this file by the board's name. */
+
+#include <mem.h>
+
+/* Zephyr's description of the board lays its flash out for a bootloader,
+ * which this application does not have. Built without one, the application
+ * starts at the bottom of the flash and runs through the partition that
+ * description keeps settings on. The settings go on the flash's last two
+ * sectors instead, which the application does not reach, in place of the
+ * second image and the scratch area a bootloader would use. */
+/delete-node/ &storage_partition;
+/delete-node/ &slot1_partition;
+/delete-node/ &scratch_partition;
+
+&flash0 {
+	partitions {
+		/* Where Zephyr's settings are kept. Zephyr finds the
+		 * partition by this label. */
+		storage_partition: partition@180000 {
+			compatible = "zephyr,mapped-partition";
+			label = "storage";
+			reg = <0x00180000 DT_SIZE_K(512)>;
+		};
+	};
+};

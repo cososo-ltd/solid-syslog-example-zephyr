@@ -1,0 +1,8 @@
+{
+    // The compile commands "west build" writes, from which the C/C++ extension
+    // finds Zephyr's headers and the ones the build generates.
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+    // The application configures only through "west build", which names the
+    // board, so the CMake Tools extension is kept from trying on its own.
+    "cmake.configureOnOpen": false
+}
