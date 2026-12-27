@@ -1,0 +1,250 @@
+name: Sweep
+
+# Builds and runs every stage of a chain in one run, in the container image
+# SolidSyslog's CI builds its Zephyr targets in, and keeps every stage's
+# reports. See scripts/sweep.sh.
+#
+# Run by hand, or started by solid-syslog's Example Sweep workflow with
+# `library-changed` when a change lands on its main that could reach this
+# example. That writes wip/next again: every commit of it pinned at the commit
+# named, and at the Zephyr commit the image that commit's own CI pins is at. It
+# then sweeps wip/next as pushed and answers with `sweep-finished`. The stages
+# are wip/next's own once it exists, so a stage fixed there by hand stays fixed.
+# A pin is written into each commit that names it and nothing is rebased, so
+# there is no stage that can fail to apply: what a library change can break is
+# a stage's build or its checks, and the sweep is what finds that.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or commit to sweep (wip/next or release/<version>)
+        required: true
+      pin:
+        description: A solid-syslog commit to sweep against in place of the one each stage pins
+        required: false
+      image:
+        description: A container image to run every stage in, in place of the one SolidSyslog's CI pins
+        required: false
+  repository_dispatch:
+    types: [library-changed]
+
+run-name: Sweep ${{ inputs.ref || 'wip/next' }} at library ${{ inputs.pin || github.event.client_payload.sha || 'its pin' }}
+
+permissions:
+  contents: read
+
+# Sweeps the chain starts supersede each other; a sweep run by hand is its own.
+concurrency:
+  group: sweep-${{ github.event_name == 'repository_dispatch' && 'library-changed' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'repository_dispatch' }}
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    env:
+      PIN: ${{ inputs.pin || github.event.client_payload.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          persist-credentials: false
+
+      # Every branch, because the chain names none: next.sh chooses the stages.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          path: stack
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The image is the one SolidSyslog's CI pins at the commit swept against,
+      # which without a pin is the one the ref's own tip names. The Zephyr
+      # commit is the one that image's workspace is at.
+      - name: Find the image and the Zephyr it holds
+        id: pins
+        working-directory: stack
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -o pipefail
+          library="$PIN"
+          if [ -z "$library" ]; then
+            library=$(awk '
+              /^[[:space:]]*-[[:space:]]+name:/ { name = $NF }
+              /^[[:space:]]*revision:/ && name == "solid-syslog" { print $2 }' west.yml)
+          fi
+          bash ../tools/scripts/pins.sh "$library" | tee ../pins.out
+          cat ../pins.out >> "$GITHUB_OUTPUT"
+
+      # wip/next is pushed with a token minted from the release GitHub App. The
+      # stages carry workflows of their own, and the job's token may not push a
+      # commit that adds or changes one. No ruleset covers wip/next; release/**
+      # and main are covered, so this token cannot rewrite either.
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: github.event_name == 'repository_dispatch'
+        id: push-token
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          owner: cososo-ltd
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
+      # Twice at most: a fix pushed to wip/next while this ran loses the lease,
+      # and the second attempt starts from that fix.
+      - name: Write wip/next at the pins
+        id: next
+        if: github.event_name == 'repository_dispatch'
+        working-directory: stack
+        env:
+          GH_TOKEN: ${{ steps.push-token.outputs.token }}
+          ZEPHYR: ${{ steps.pins.outputs.zephyr }}
+          ZEPHYR_VERSION: ${{ steps.pins.outputs.zephyr_version }}
+        run: |
+          # A lookup that fails must stop the step, not read as an empty answer.
+          set -o pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for _ in 1 2; do
+            git fetch -q --prune "$remote" '+refs/heads/*:refs/remotes/origin/*'
+            env -u GH_TOKEN bash ../tools/scripts/next.sh "$PIN" "$ZEPHYR" "$ZEPHYR_VERSION" | tee ../next.out
+            source=$(sed -n 's/^source=//p' ../next.out)
+            was=$(sed -n 's/^was=//p' ../next.out)
+            tip=$(sed -n 's/^tip=//p' ../next.out)
+            [ -n "$tip" ] || exit 1
+            # Seeded from a release branch, wip/next must not exist yet.
+            expect=""
+            [ "$source" != origin/wip/next ] || expect="$was"
+            if [ "$tip" = "$expect" ]; then
+              echo "ref=$tip" >> "$GITHUB_OUTPUT"
+              echo "written=true" >> "$GITHUB_OUTPUT"
+              echo "wip/next is already at these pins, at $tip"
+              exit 0
+            fi
+            if git push -q "$remote" "--force-with-lease=refs/heads/wip/next:$expect" "$tip:refs/heads/wip/next"; then
+              echo "ref=$tip" >> "$GITHUB_OUTPUT"
+              echo "written=true" >> "$GITHUB_OUTPUT"
+              echo "wip/next is $tip, from $source at $was"
+              exit 0
+            fi
+            # Refused for the lease only if the branch is no longer where it was.
+            now=$(git ls-remote "$remote" refs/heads/wip/next | cut -f1)
+            [ "$now" != "$expect" ] || { echo "the push of wip/next was refused, and not because it moved" >&2; exit 1; }
+            echo "wip/next moved while it was being written, to $now"
+          done
+          exit 1
+
+      # wip/next as written is swept as pushed: the pin is its own. Where the
+      # chain started the run and wip/next was not written, nothing is swept.
+      - name: Sweep
+        id: sweep
+        if: ${{ !cancelled() && steps.pins.outcome == 'success' && (github.event_name != 'repository_dispatch' || steps.next.outcome == 'success') }}
+        working-directory: stack
+        env:
+          IMAGE: ${{ steps.pins.outputs.image }}
+          REF: ${{ steps.next.outputs.ref || 'HEAD' }}
+          WRITTEN: ${{ steps.next.outputs.written }}
+        run: |
+          if [ "$WRITTEN" = true ]; then
+            unset PIN
+          fi
+          echo "sweeping $REF${PIN:+ at library $PIN} in $IMAGE"
+          bash ../tools/scripts/sweep.sh "$REF" ../sweep-out
+
+      - name: Publish the verdicts to the job summary
+        if: always()
+        run: |
+          if [ -f sweep-out/stages.csv ]; then
+            {
+              echo "| Stage | Commit | Verdict |"
+              echo "|---|---|---|"
+              awk -F, 'NR > 1 { verdict = $0; sub(/^[^,]*,[^,]*,[^,]*,/, "", verdict); gsub(/"/, "", verdict)
+                                printf "| %02d-%s | `%s` | %s |\n", $1, $2, substr($3, 1, 7), verdict }' sweep-out/stages.csv
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sweep
+          path: sweep-out/
+          if-no-files-found: ignore
+
+      # Answers the chain. The token is minted from the release GitHub App for
+      # solid-syslog, where the App is installed; this repository holds only the
+      # App's ID and key.
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: always() && github.event_name == 'repository_dispatch'
+        id: app-token
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          owner: cososo-ltd
+          repositories: solid-syslog
+          permission-contents: write
+
+      - name: Note that the sweep was cancelled
+        id: cancelled
+        if: cancelled() && github.event_name == 'repository_dispatch'
+        run: echo "cancelled=true" >> "$GITHUB_OUTPUT"
+
+      # A sweep cancelled because a newer one replaced it sends nothing: the newer
+      # one reports. The run is green only where wip/next was written at the pins
+      # and every stage passed: solid-syslog reads the last green run's title as
+      # the last library commit this example was good at.
+      - name: Send sweep-finished to solid-syslog
+        if: always() && github.event_name == 'repository_dispatch'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          STACK_TOKEN: ${{ github.token }}
+          CANCELLED: ${{ steps.cancelled.outputs.cancelled }}
+          PINS: ${{ steps.pins.outcome }}
+          NEXT: ${{ steps.next.outcome }}
+          SWEEP: ${{ steps.sweep.outcome }}
+          WRITTEN: ${{ steps.next.outputs.written }}
+        run: |
+          if [ "$CANCELLED" = true ]; then
+            # A lookup that fails is read as no newer sweep, so the failure is sent.
+            newer=$(GH_TOKEN="$STACK_TOKEN" gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/sweep.yml/runs?event=repository_dispatch&per_page=10" \
+                      --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID)] | length" || echo 0)
+            if [ "${newer:-0}" -gt 0 ]; then
+              echo "superseded by a newer sweep, which reports in this one's place"
+              exit 0
+            fi
+          fi
+          verdict=pass
+          [ "$PINS" = success ] && [ "$NEXT" = success ] && [ "$SWEEP" = success ] || verdict=fail
+          ref=""
+          [ "$WRITTEN" != true ] || ref=wip/next
+          # Writing wip/next stands where the other stacks' rebase does. A pin
+          # that could not be found, or a token that could not be minted, leaves
+          # it unwritten as surely as the step's own failure.
+          rebase=success
+          [ "$PINS" = success ] && [ "$NEXT" = success ] || rebase=failure
+          failed=""
+          if [ -f sweep-out/stages.csv ]; then
+            failed=$(awk -F, 'NR > 1 && $4 !~ /^"PASS/ { printf "%s%02d-%s", (n++ ? "," : ""), $1, $2 }' sweep-out/stages.csv)
+          fi
+          gh api repos/cososo-ltd/solid-syslog/dispatches \
+            -f event_type=sweep-finished \
+            -f "client_payload[stack]=${GITHUB_REPOSITORY#*/}" \
+            -f "client_payload[sha]=$PIN" \
+            -f "client_payload[ref]=$ref" \
+            -f "client_payload[verdict]=$verdict" \
+            -f "client_payload[failed]=$failed" \
+            -f "client_payload[rebase][outcome]=$rebase" \
+            -f "client_payload[rebase][conflict]=" \
+            -f "client_payload[rebase][commit]=" \
+            -f "client_payload[rebase][capture]=" \
+            -f "client_payload[rebase][baseline]=" \
+            -f "client_payload[app][outcome]=skipped" \
+            -f "client_payload[app][differing]=" \
+            -f "client_payload[run_url]=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          echo "sweep-finished sent: $verdict${failed:+ ($failed)}"
+          [ "$verdict" = pass ]
