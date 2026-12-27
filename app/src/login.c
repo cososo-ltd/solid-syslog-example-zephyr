@@ -1,11 +1,11 @@
 /* The login. What a browser typed into the form is the least trusted input
  * the device takes, so the code that reads it runs on a thread of its own in
- * user mode. There it has its own stack and the two queues it is granted, and
- * is kept out of the kernel's memory and the rest of the application's: a
- * fault in reading the form can neither read nor alter what they hold in RAM.
- * The flash stays readable from user mode, so this does not hide what the
- * image holds. The server's thread hands it each form and waits for its
- * answer. */
+ * user mode. There it has its own stack, the two queues it is granted and the
+ * logger's channel, and is kept out of the kernel's memory, the logger's and
+ * the rest of the application's: a fault in reading the form can neither read
+ * nor alter what they hold in RAM. The flash stays readable from user mode, so
+ * this does not hide what the image holds. The server's thread hands it each
+ * form and waits for its answer. */
 #include "login.h"
 
 #include <ctype.h>
@@ -15,13 +15,20 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
+#include "SolidSyslogChannel.h"
+#include "SolidSyslogZephyrChannel.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "form.h"
 
-/* 512 bytes measured. */
-#define LOGIN_STACK_SIZE 1024
+/* 760 bytes measured. */
+#define LOGIN_STACK_SIZE 2048
 #define LOGIN_PRIORITY K_PRIO_PREEMPT(8)
 #define LOGIN_ANSWER_WAIT K_SECONDS(1)
 #define LOGIN_FIELD_SIZE 32
+
+/* Room for the line that says how an attempt ended. */
+#define LOGIN_REPORT_SIZE 96
 
 /* An example's shortcut: one user, with the password in the source. A product
  * keeps a salted hash of each password, and keeps it out of the image. */
@@ -47,11 +54,25 @@ static void serve(void* unused1, void* unused2, void* unused3);
 static void read_field(const char* form, const char* name, char* value);
 static bool is_accepted(const char* user, const char* password);
 static bool is_same(const char* given, const char* expected);
+static void report(bool accepted, const char* user, const char* peer);
 
 K_MSGQ_DEFINE(attempts, sizeof(struct attempt), 1, 4);
 K_MSGQ_DEFINE(answers, sizeof(struct answer), 1, 4);
 K_THREAD_DEFINE(login, LOGIN_STACK_SIZE, serve, NULL, NULL, NULL, LOGIN_PRIORITY, K_USER, 0);
 K_THREAD_ACCESS_GRANT(login, &attempts, &answers);
+
+/* The logger is out of reach of a thread in user mode. Such a thread logs
+ * through the logger's channel, which lives in a partition of its own, and
+ * the login's thread is in Zephyr's default memory domain. */
+void login_start(void)
+{
+    int result = k_mem_domain_add_partition(&k_mem_domain_default, &SolidSyslogZephyrChannelPartition);
+
+    if (result != 0)
+    {
+        printk("the login was not given the logger's channel: %d\n", result);
+    }
+}
 
 bool login_check(const char* form, size_t length, const char* peer)
 {
@@ -111,7 +132,7 @@ static void serve(void* unused1, void* unused2, void* unused3)
         answer.number = attempt.number;
         answer.accepted = is_accepted(user, password);
 
-        printk("login %s: user %s from %s\n", answer.accepted ? "accepted" : "refused", user, attempt.peer);
+        report(answer.accepted, user, attempt.peer);
 
         /* Waits for room, which the next attempt makes if nobody took the
          * last answer. */
@@ -161,4 +182,21 @@ static bool is_same(const char* given, const char* expected)
         difference |= (unsigned char)(given[i] ^ expected[i]);
     }
     return difference == 0;
+}
+
+/* Says on the console and to the collector how an attempt ended. The record
+ * is made during the call, from texts on this thread's own stack. */
+static void report(bool accepted, const char* user, const char* peer)
+{
+    char text[LOGIN_REPORT_SIZE];
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUTH,
+        .Severity = accepted ? SOLIDSYSLOG_SEVERITY_INFORMATIONAL : SOLIDSYSLOG_SEVERITY_WARNING,
+        .MessageId = accepted ? "LOGIN_ACCEPTED" : "LOGIN_REFUSED",
+        .Msg = text,
+    };
+
+    snprintk(text, sizeof(text), "login %s: user %s from %s", accepted ? "accepted" : "refused", user, peer);
+    printk("%s\n", text);
+    SolidSyslogChannel_Log(SolidSyslogZephyrLogger_GetChannel(), &message);
 }

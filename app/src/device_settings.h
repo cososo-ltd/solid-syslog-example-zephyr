@@ -51,7 +51,7 @@ void device_setting_read(enum device_setting setting, struct device_setting_view
 /* Changes the settings to what a posted form asks, which is terminated. A
  * setting the form does not name stays as it is, and one it gives the value
  * it already has is not kept anew. Every value is checked before any setting
- * is changed. "by" says who asked, for the line that reports each change. */
+ * is changed. "by" says who asked, for the record of each change. */
 enum device_settings_answer device_settings_change(const char* form, const char* by);
 
 /* Returns every setting to the value the build gives it, and keeps none: a

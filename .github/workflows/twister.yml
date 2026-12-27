@@ -3,7 +3,7 @@ name: Twister
 # Makes the workspace from this repository's own manifest, as the README's
 # steps do, then has twister build the application for both boards and run it
 # on the board that has a simulator, and last fetches the application's page
-# from it under QEMU. The Build and macOS workflows each call it with the host
+# from it under QEMU and collects the records it sends. The Build and macOS workflows each call it with the host
 # to do that on.
 on:
   workflow_call:
@@ -82,10 +82,12 @@ jobs:
       # Twister reads the console and fetches nothing. This builds the
       # application as the README does, runs it under QEMU, and from the
       # runner fetches its page and tries its login, before and after a
-      # restart of the device. One thing differs from the README's build: the
+      # restart of the device. The check is the device's collector as well,
+      # and fails unless a record of each event reaches it over mutual TLS.
+      # One thing differs from the README's build: the
       # device asks the runner for the time, which the check answers, and not
       # a server on the internet that a runner may not reach.
-      - name: Fetch the page from the application under QEMU
+      - name: Fetch the page and collect the records under QEMU
         shell: bash
         run: |
           west build -b mps2/an385 -d build solid-syslog-example-zephyr/app -- \

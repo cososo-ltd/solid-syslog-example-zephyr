@@ -10,6 +10,13 @@
             "problemMatcher": []
         },
         {
+            "label": "Run the collector",
+            "type": "shell",
+            "command": "python collector/collector.py --tls-certificate certificates/collector.pem --tls-key certificates/collector-key.pem --client-ca certificates/ca.pem",
+            "isBackground": true,
+            "problemMatcher": []
+        },
+        {
             "label": "Build for QEMU",
             "type": "shell",
             "command": "west build -p auto -b mps2/an385 app",
