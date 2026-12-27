@@ -12,6 +12,14 @@
 /delete-node/ &slot1_partition;
 /delete-node/ &scratch_partition;
 
+/ {
+	chosen {
+		/* Where SolidSyslog's logger keeps its store. The store takes
+		 * the whole partition. */
+		solidsyslog,store-partition = &store_partition;
+	};
+};
+
 &flash0 {
 	partitions {
 		/* Where Zephyr's settings are kept. Zephyr finds the
@@ -20,6 +28,39 @@
 			compatible = "zephyr,mapped-partition";
 			label = "storage";
 			reg = <0x00180000 DT_SIZE_K(512)>;
+		};
+	};
+};
+
+/* A Winbond W25Q128 flash in a breakout on the CN9 connector, which the
+ * README's wiring table places: the board has no flash of its own beyond
+ * the processor's, and an erase of that stops the processor for two seconds.
+ * The wires are long, so the bus runs slowly. */
+&spi4 {
+	pinctrl-0 = <&spi4_sck_pe2 &spi4_miso_pe5 &spi4_mosi_pe6>;
+	pinctrl-names = "default";
+	cs-gpios = <&gpioe 3 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <6750000>;
+		jedec-id = [ef 40 18];
+		size = <DT_SIZE_M(128)>;
+		status = "okay";
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			/* The logger's store: the records that have not yet
+			 * reached the collector. */
+			store_partition: partition@0 {
+				label = "store";
+				reg = <0x00000000 DT_SIZE_M(1)>;
+			};
 		};
 	};
 };

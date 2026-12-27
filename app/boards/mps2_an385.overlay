@@ -8,6 +8,12 @@
 /delete-node/ &storage_partition;
 
 / {
+	chosen {
+		/* Where SolidSyslog's logger keeps its store. The store takes
+		 * the whole partition. */
+		solidsyslog,store-partition = &store_partition;
+	};
+
 	/* A NOR flash the machine does not have: a file on the PC that runs
 	 * QEMU, reached through semihosting. QEMU makes the file in the
 	 * directory it runs from, which under west build -t run is the build
@@ -34,6 +40,13 @@
 				storage_partition: partition@0 {
 					label = "storage";
 					reg = <0x00000000 DT_SIZE_K(64)>;
+				};
+
+				/* The logger's store: the records that have
+				 * not yet reached the collector. */
+				store_partition: partition@10000 {
+					label = "store";
+					reg = <0x00010000 DT_SIZE_K(960)>;
 				};
 			};
 		};
