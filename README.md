@@ -5,7 +5,8 @@ An example of adding
 application. The application is a networked device that serves one page over
 HTTPS and takes a login. With SolidSyslog added, it sends a record of each
 start, login, sign-out and change of a setting to a syslog collector over
-mutual TLS.
+mutual TLS, and keeps each record on flash, encrypted, until the collector
+has it.
 
 It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 
@@ -52,6 +53,7 @@ each commit describes the application as it is there:
 | --- | --- |
 | Baseline | serves its page and takes a login, with no SolidSyslog in it |
 | Stage 1 | sends a record of each event over mutual TLS, and shows SolidSyslog's reports on its console |
+| Stage 2 | keeps each record on flash, encrypted, until the collector has it |
 
 What they add is small, because SolidSyslog's Zephyr pack makes the logger
 from Kconfig, and the application holds no code that sets one up.
@@ -138,6 +140,43 @@ from Kconfig, and the application holds no code that sets one up.
    the record is made on the thread's privileged stack, so `app/prj.conf`
    raises `CONFIG_PRIVILEGED_STACK_SIZE` from Zephyr's default.
 
+6. **The logger keeps its records in a store.** `app/prj.conf` puts the
+   store directly on a flash partition, with no filesystem, and has each
+   record encrypted there:
+
+   ```text
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_FLASH=y
+   CONFIG_PSA_WANT_ALG_GCM=y
+   CONFIG_PSA_WANT_KEY_TYPE_AES=y
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_POLICY_AES_GCM=y
+   CONFIG_SOLIDSYSLOG_LOGGER_STORE_KEY_ID=0x30000001
+   ```
+
+   Each board's overlay says which partition, and the store takes all of it:
+
+   ```dts
+   chosen {
+       solidsyslog,store-partition = &store_partition;
+   };
+   ```
+
+   The key is one the device makes at its first start, which PSA Crypto
+   keeps under that id. `store_key.c` makes it, and answers the logger when
+   it asks whether its store can be used:
+
+   ```c
+   bool SolidSyslogZephyrLogger_IsStoreReady(void)
+   {
+       return atomic_get(&store_key_is_there) != 0;
+   }
+   ```
+
+   Until the answer is yes the logger sends nothing: a store that encrypts its
+   records does not pass them on without their key. A device that cannot
+   make its key says so on its console, and its records stay in the logger's
+   buffer in RAM, which is sized for eight of the longest and keeps the
+   newest.
+
 A change to any setting is a record, made in the one function that changes
 one, and it says who changed what, from what and to what.
 
@@ -152,10 +191,11 @@ once, where Zephyr expects an application's version. The page shows it from
 Nothing in `app/prj.conf` repeats it.
 
 The application already had the rest of what the logger needs from Zephyr:
-sockets, TLS, a hostname and the time of day. It gained one TLS context for
-the logger's connection, and key slots in PSA Crypto for it: a TLS session
-holds five, and the default count has room for the three clients' sessions
-and not for a fourth.
+sockets, TLS, a hostname, the time of day, the flash map, and PSA Crypto with
+secure storage for its keys. It gained one TLS context for the logger's
+connection, and key slots in PSA Crypto for it: a TLS session holds five, and
+the default count has room for the three clients' sessions and not for a
+fourth.
 
 The logger's thread is the application's second in TLS, and the Baseline
 already has Mbed TLS's locks for it, in `app/mbedtls/` and
@@ -172,10 +212,10 @@ the log on, so a collector that does not answer shows on the console:
 [00:00:05.590,000] <wrn> solidsyslog: StreamSender: SENDER_DELIVERY_FAILED (257) DELIVERY_FAILED (6)
 ```
 
-While the collector is away the logger keeps the newest records in a buffer
-in RAM, sized for eight of the longest, and sends them when it is back, with
-records of its own that say delivery failed and was restored. A restart
-loses what the buffer holds.
+A record waits in the store until the collector has it. One made while the
+collector is away is sent when it is back, with records of the logger's own
+that say delivery failed and was restored, and it is sent then even if the
+device has restarted in between.
 
 SolidSyslog's
 [setup page for Zephyr](https://github.com/cososo-ltd/solid-syslog/blob/main/docs/platforms/zephyr/setup.md)
@@ -236,6 +276,7 @@ The console shows the device start:
 *** Booting Zephyr OS build v4.5.1 ***
 WARNING: Using an insecure PSA ITS encryption key provider.
 started on mps2/an385: start 1, reset cause: not known
+made the store's key
 made the session key
 https server started on port 443
 [00:00:02.420,000] <wrn> secure_storage: Using an insecure PSA ITS encryption key provider.
@@ -288,12 +329,41 @@ Under QEMU the device reaches the PC as `10.0.2.2`, which is where
 
 Ctrl+A then X stops QEMU.
 
+To see the store at work, stop the collector, run `check_page.py` again,
+give the records a few seconds to reach the flash, and stop QEMU. Then start
+the collector and `west build -t run`: the collector prints the records of
+the logins it missed, ahead of the new start's. The flash they waited on is
+the file `example-flash.img` in the build directory, and it does not show
+their text.
+
 The application reaches its network through QEMU's user-mode network. On
 Linux the QEMU that comes with the Zephyr SDK has one. On Windows and macOS it
 does not: install QEMU itself and set `QEMU_BIN_PATH` to the directory that
 holds `qemu-system-arm` before the first build.
 
 ## Run it on the NUCLEO-F767ZI
+
+The store is on a Winbond W25Q128 flash in a breakout, Adafruit's 5643, wired
+to the board's CN8 and CN9 connectors:
+
+| Signal | Pin | Connector | Breakout pad |
+| --- | --- | --- | --- |
+| 3V3 | - | CN8 pin 7 | `VIN` |
+| GND | - | CN9 pin 12 | `GND` |
+| SCK | PE2 | CN9 pin 14 | `SCK` |
+| MISO | PE5 | CN9 pin 18 | `MISO` |
+| MOSI | PE6 | CN9 pin 20 | `MOSI` |
+| chip select | PE3 | CN9 pin 22 | `CS` |
+
+The board's own flash is the processor's, and it does not suit a store: an
+erase of one of its 256 KB sectors took 1.96 s, measured, and the processor
+runs nothing while it lasts, so the device stops and its clock falls behind.
+An erase of one of the W25Q128's 4 KB sectors took 100 ms, and the device
+carries on through it.
+
+A board without the breakout still runs. The logger sends one record of its
+own, `NOR_FLASH_IO_FAILED`, and sends the application's records with no store
+to keep them in.
 
 `app/boards/nucleo_f767zi.conf` holds placeholder addresses. Give the board's
 own when building, with the PC's as its collector:
@@ -368,7 +438,7 @@ workspace's virtual environment is active.
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login, changes a setting and restores it, and signs out |
-| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, and that a record of each event reaches the collector over mutual TLS, the first of them once a collector that started late is there |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, and that records made with no collector wait encrypted on the flash and are sent after a restart |
 | `scripts/app_version.py` | reads `app/VERSION`, for the two checks above |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, which prints the records the device sends |
@@ -385,7 +455,9 @@ They keep the example small, and none of them suits a product.
 - Under QEMU, random numbers come from Zephyr's generator for tests, and the
   flash is a file on the PC. The build warns of the first.
 - Secure storage encrypts what it keeps under a key that whoever holds the
-  device can work out. The build warns of it.
+  device can work out. The build warns of it. The store's key is kept there,
+  so the same person can read the records the store holds. A product gives
+  secure storage a key the hardware protects.
 - The login form's percent-encoding is not undone, so the user name and the
   password are limited to characters a browser sends as they are.
 

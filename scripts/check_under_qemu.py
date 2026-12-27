@@ -13,15 +13,19 @@ leaves the location changed at the first start, finds the change kept at the
 second, and restores it. Each start's console goes to a file in the build
 directory, and is printed.
 
-The script is the device's collector as well: it listens for syslog over
-mutual TLS as collector/collector.py does, with the certificates
-certificates/make_certificates.py made, on the port the image sends to. At
-the first start it does not listen until the console shows, in Zephyr's log,
-SolidSyslog's report that no collector answered, and the record of the start
-waits in the device meanwhile. At each start it checks that a record reached
-it for each event the console shows: the start, each login, each change of a
-setting and each sign-out. A collector already running on this PC has the
-port, so stop it first.
+The script is the device's collector as well, at the second start only. The
+first start has no collector to send to, so its records wait in the logger's
+store on the flash: one for each event the console shows, which are the
+start, each login, each change of a setting and each sign-out. After the
+power cut the script reads the flash, a file in the build directory, and
+checks that it shows none of those events' text, which shows that the records
+wait there encrypted. It checks too that the first start's console shows, in
+Zephyr's log, SolidSyslog's report that no collector answered. At the second
+start it listens for syslog over mutual TLS as collector/collector.py does,
+with the certificates certificates/make_certificates.py made, on the port the
+image sends to, and checks that a record reaches it for each event of both
+starts. A collector already running on this PC has the port, and would be sent
+the first start's records, so stop it first.
 
 While it runs, the script answers SNTP questions itself with this PC's time,
 as sntp_responder.py does. An image built to ask the PC for the time, with
@@ -53,7 +57,12 @@ SECONDS_TO_START = 120
 SECONDS_TO_LISTEN = 30
 SECONDS_TO_LEARN_THE_TIME = 60
 SECONDS_TO_REACH_THE_COLLECTOR = 30
+SECONDS_TO_REACH_THE_STORE = 30
+SECONDS_THE_FLASH_IS_STILL = 5
 SECONDS_BETWEEN_LOOKS = 0.5
+
+# The flash the image keeps its settings and the logger's store on.
+FLASH = "example-flash.img"
 
 # The console's lines that the device also sends as records.
 EVENT = re.compile(r"started on |login accepted: |login refused: |logout from |setting changed by ")
@@ -72,10 +81,11 @@ def main():
     sys.stdout.reconfigure(errors="replace")
     _answer_the_time()
 
-    # The second start has a cookie to check only if the first one passed.
-    status = _start_before_the_collector(build, cookie)
+    # The second start has a cookie to check, and records that waited for
+    # it, only if the first one passed.
+    status, waiting = _start_with_no_collector(build, cookie)
     if status == 0:
-        status = _start_with_the_collector(build, cookie)
+        status = _start_with_the_collector(build, cookie, waiting)
     return status
 
 
@@ -89,27 +99,50 @@ def _answer_the_time():
         threading.Thread(target=sntp_responder.serve, args=(answering,), daemon=True).start()
 
 
-def _start_before_the_collector(build, cookie):
-    """The first start, which the collector is late for: 0 if the console
-    showed that no collector answered, and the collector, once it was there,
-    received a record of each event, the start's among them."""
+def _start_with_no_collector(build, cookie):
+    """The first start, and the events whose records it left waiting in the
+    store."""
 
     def checks(console):
+        # Before the page is driven: a printk can land in the middle of a
+        # line of Zephyr's log, and nothing prints while this only waits.
         if not _console_shows_no_collector_answered(console):
             return 1
-        try:
-            collecting = _collect()
-        except OSError as error:
-            print(f"not collecting on this PC: {error}", file=sys.stderr)
-            return 1
-        try:
-            status = _check_page(["--keep-session", str(cookie)])
-            arrived = _records_are_in(console, collecting)
-        finally:
-            collecting.stop()
-        return status if arrived else 1
+        status = _check_page(["--keep-session", str(cookie)])
+        _wait_for_the_store(build)
+        return status
 
-    return _run_and_check(build, 1, checks)
+    status = _run_and_check(build, 1, checks)
+    console = build / "console-start-1.txt"
+    waiting = _events(console)
+    if status == 0 and not _flash_hides(build, waiting):
+        status = 1
+    return status, waiting
+
+
+def _wait_for_the_store(build):
+    """Waits for the records to be on the flash. With no collector to reach,
+    a record can wait a few seconds in RAM for the logger's thread to end its
+    try at reaching one. The flash has them once it has stopped changing."""
+    flash = build / FLASH
+    deadline = time.monotonic() + SECONDS_TO_REACH_THE_STORE
+    last = flash.read_bytes()
+    still_since = time.monotonic()
+    while time.monotonic() - still_since < SECONDS_THE_FLASH_IS_STILL and time.monotonic() < deadline:
+        time.sleep(SECONDS_BETWEEN_LOOKS)
+        now = flash.read_bytes()
+        if now != last:
+            last = now
+            still_since = time.monotonic()
+
+
+def _flash_hides(build, events):
+    """Whether the flash shows none of the events' text. A record that was
+    not encrypted would show its event's."""
+    flash = (build / FLASH).read_bytes()
+    hidden = bool(events) and not any(event.encode() in flash for event in events)
+    print(f"{'PASS' if hidden else 'FAIL'}  the flash shows none of the waiting records' text", flush=True)
+    return hidden
 
 
 def _console_shows_no_collector_answered(console):
@@ -124,10 +157,9 @@ def _console_shows_no_collector_answered(console):
     return shown
 
 
-def _start_with_the_collector(build, cookie):
-    """The second start, with the collector there before the device: 0 if
-    the cookie is still a session, and the collector received a record of
-    each event."""
+def _start_with_the_collector(build, cookie, waiting):
+    """The second start: 0 if the cookie is still a session, and the
+    collector received the records that waited and this start's own."""
     try:
         collecting = _collect()
     except OSError as error:
@@ -136,21 +168,16 @@ def _start_with_the_collector(build, cookie):
 
     def checks(console):
         status = _check_page(["--with-session", str(cookie)])
-        return status if _records_are_in(console, collecting) else 1
+        kept = _records_arrived(waiting, collecting, ", kept through the restart")
+        sent = _records_arrived(_events(console), collecting, "")
+        versioned = _records_carry_the_version(collecting)
+        return status if kept and sent and versioned else 1
 
     try:
         status = _run_and_check(build, 2, checks)
     finally:
         collecting.stop()
     return status
-
-
-def _records_are_in(console, collecting):
-    """Whether the collector has a record of each event the console shows,
-    and every record carries the application's version."""
-    sent = _records_arrived(_events(console), collecting, "")
-    versioned = _records_carry_the_version(collecting)
-    return sent and versioned
 
 
 def _collect():
