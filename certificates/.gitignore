@@ -1,0 +1,2 @@
+# What make_certificates.py makes. A private key among them, so none is kept.
+*.pem
