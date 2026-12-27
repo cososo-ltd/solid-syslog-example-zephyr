@@ -1,0 +1,6 @@
+index,slug,commit,verdict
+0,baseline,f8534600e0e5267873780debb4ce6e3bda04cc06,"PASS"
+1,mutual-tls,3981388ba83fdb35c0043eff4fc693bf82f2520f,"PASS"
+2,encrypted-store,a4e46be3f18493e18e3ca76c49f05decbb53c3e2,"PASS"
+3,collector-settings,fd92db99bd174b80270f943b74e2527842046ce5,"PASS"
+4,own-structured-data,e05145105ce9900dc9ea7b43d4fd2b1056b59d7e,"PASS"

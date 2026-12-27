@@ -1,0 +1,67 @@
+{
+    "environment":{
+        "os":"Linux",
+        "zephyr_version":"4e66dbffab0d",
+        "toolchain":"zephyr/gnu",
+        "commit_date":"2026-12-17T18:53:40+01:00",
+        "run_date":"2026-12-27T19:31:41+00:00",
+        "options":{
+            "help":null,
+            "zephyr_base":null,
+            "quiet":0,
+            "command":"twister",
+            "testsuite_root":[
+                "solid-syslog-example-zephyr/app"
+            ],
+            "platform":[
+                "mps2/an385",
+                "nucleo_f767zi"
+            ],
+            "inline_logs":true
+        }
+    },
+    "testsuites":[
+        {
+            "name":"example.device",
+            "arch":"arm",
+            "platform":"mps2/an385",
+            "path":"../solid-syslog-example-zephyr/app",
+            "run_id":"e66c9b3938f588eacda7b43db6454215",
+            "runnable":true,
+            "retries":0,
+            "toolchain":"zephyr/gnu",
+            "status":"passed",
+            "execution_time":"4.39",
+            "build_time":"68.14",
+            "testcases":[
+                {
+                    "identifier":"example.device",
+                    "execution_time":"4.39",
+                    "status":"passed"
+                }
+            ]
+        },
+        {
+            "name":"example.device",
+            "arch":"arm",
+            "platform":"nucleo_f767zi/stm32f767xx",
+            "path":"../solid-syslog-example-zephyr/app",
+            "run_id":"543ae3a115e265894bba229158f387aa",
+            "runnable":false,
+            "retries":0,
+            "toolchain":"zephyr/gnu",
+            "status":"not run",
+            "reason":null,
+            "execution_time":"0.00",
+            "build_time":"74.08",
+            "testcases":[
+                {
+                    "identifier":"example.device",
+                    "execution_time":"0.00",
+                    "status":"not run",
+                    "reason":"Test was built only"
+                }
+            ]
+        }
+    ]
+}

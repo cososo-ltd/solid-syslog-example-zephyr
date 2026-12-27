@@ -1,0 +1,11 @@
+image: Debian GNU/Linux 13 (trixie)
+zephyr sdk: 1.0.1
+west: West version: v1.5.0
+cmake: cmake version 3.31.6
+ninja: 1.12.1
+dtc: Version: DTC 1.7.2
+arm-zephyr-eabi-gcc: arm-zephyr-eabi-gcc (Zephyr SDK 1.0.1) 14.3.0
+gcc: gcc (Debian 14.2.0-19) 14.2.0
+qemu-system-arm: QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+python3: Python 3.13.5
+git: git version 2.47.3

@@ -1,0 +1,90 @@
+-- west build: running target hardenconfig
+[0/1] cd /sweep/build/zephyr/kconfig && /usr/bin/cmake -E env ZEPHYR_BASE=/sweep/zephyr PYTHON_EXECUTABLE=/opt/zephyr-venv/bin/python3 srctree=/sweep/zephyr ZEPHYR_CMSIS_MODULE_DIR=/sweep/modules/hal/cmsis ZEPHYR_CMSIS_6_MODULE_DIR=/sweep/modules/hal/cmsis_6 ZEPHYR_HAL_STM32_MODULE_DIR=/sweep/modules/hal/stm32 ZEPHYR_MBEDTLS_MODULE_DIR=/sweep/modules/crypto/mbedtls ZEPHYR_TF_PSA_CRYPTO_MODULE_DIR=/sweep/modules/crypto/tf-psa-crypto KERNELVERSION=0x4050100 APPVERSION=1.0.0 APP_VERSION_EXTENDED_STRING=1.0.0+0 APP_VERSION_TWEAK_STRING=1.0.0+0 APP_DIR=/sweep/solid-syslog-example-zephyr/app CONFIG_=CONFIG_ KCONFIG_CONFIG=/sweep/build/zephyr/.config KCONFIG_BOARD_DIR=/sweep/build/Kconfig/boards BOARD=mps2 BOARD_REVISION= BOARD_QUALIFIERS=an385 HWM_SCHEME=v2 KCONFIG_BINARY_DIR=/sweep/build/Kconfig APPLICATION_SOURCE_DIR=/sweep/solid-syslog-example-zephyr/app ZEPHYR_TOOLCHAIN_VARIANT=zephyr TOOLCHAIN_VARIANT_COMPILER=gnu TOOLCHAIN_KCONFIG_DIR=/opt/zephyr-sdk/cmake/zephyr TOOLCHAIN_HAS_NEWLIB=n TOOLCHAIN_HAS_PICOLIBC=y TOOLCHAIN_HAS_GLIBCXX=y TOOLCHAIN_HAS_LIBCXX=n EDT_PICKLE=/sweep/build/zephyr/edt.pickle ZEPHYR_CMSIS_KCONFIG=/sweep/zephyr/modules/cmsis/Kconfig ZEPHYR_CMSIS_6_KCONFIG=/sweep/zephyr/modules/cmsis_6/Kconfig ZEPHYR_MBEDTLS_KCONFIG=/sweep/zephyr/modules/mbedtls/Kconfig ARCH=* ARCH_DIR=/sweep/zephyr/arch HARDENCONFIG_PROFILE= HARDENCONFIG_EXTRA_SOURCES= HARDENCONFIG_JSON= HARDENCONFIG_SHOW_ALL= HARDENCONFIG_STRICT= SHIELD_AS_LIST='' DTS_POST_CPP=/sweep/build/zephyr/zephyr.dts.pre DTS_ROOT_BINDINGS=/sweep/zephyr/dts/bindings /opt/zephyr-venv/bin/python3 /sweep/zephyr/scripts/kconfig/hardenconfig.py /sweep/solid-syslog-example-zephyr/app/Kconfig
+Hardening report for profile: strict
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| Name                                                                 | Current   | Recommended   | Check result   | Rationale                                          |
++======================================================================+===========+===============+================+====================================================+
+| CONFIG_BUILD_OUTPUT_STRIPPED                                         | n         | y             | FAIL           | Produces a stripped copy of the ELF next to the    |
+|                                                                      |           |               |                | unstripped one, so a product that distributes or   |
+|                                                                      |           |               |                | flashes the ELF itself ships no symbol names or    |
+|                                                                      |           |               |                | debug information for an attacker to work from.    |
+|                                                                      |           |               |                | Both files are built; deploying the stripped one   |
+|                                                                      |           |               |                | remains the user's responsibility.                 |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_FAULT_DUMP                                                    | 2         | 0             | FAIL           | Prints registers and fault state to the console    |
+|                                                                      |           |               |                | when a fatal error occurs, exposing internal state |
+|                                                                      |           |               |                | to anyone with console access; level 0 suppresses  |
+|                                                                      |           |               |                | the dump entirely.                                 |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_EXCEPTION_DEBUG                                               | y         | n             | FAIL           | Prints detailed fault information (register        |
+|                                                                      |           |               |                | contents, fault addresses) on exceptions, handing  |
+|                                                                      |           |               |                | an attacker feedback for developing memory-        |
+|                                                                      |           |               |                | corruption exploits.                               |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_HW_STACK_PROTECTION                                           | n         | y             | FAIL           | Turns on whatever stack-overflow detection the     |
+|                                                                      |           |               |                | hardware offers, an MPU guard region or the stack  |
+|                                                                      |           |               |                | pointer limit registers on cores that have them,   |
+|                                                                      |           |               |                | so an overflow traps as it happens rather than     |
+|                                                                      |           |               |                | running on past the end of the stack.              |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_BOUNDS_CHECK_BYPASS_MITIGATION                                | n         | y             | FAIL           | Inserts speculation barriers after bounds checks   |
+|                                                                      |           |               |                | on array indexes passed in from user mode,         |
+|                                                                      |           |               |                | mitigating Spectre V1 style bounds check bypass    |
+|                                                                      |           |               |                | attacks.                                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_STACK_POINTER_RANDOM                                          | 0         | >=100         | FAIL           | Randomizing each thread's initial stack pointer    |
+|                                                                      |           |               |                | makes stack addresses unpredictable, raising the   |
+|                                                                      |           |               |                | cost of stack-smashing and return-oriented-        |
+|                                                                      |           |               |                | programming attacks. The offset is taken out of    |
+|                                                                      |           |               |                | the thread's own stack, which is what keeps the    |
+|                                                                      |           |               |                | recommended value small.                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_THREAD_NAME                                                   | y         | n             | FAIL           | Stores human-readable thread names in RAM,         |
+|                                                                      |           |               |                | labeling kernel structures for anyone able to read |
+|                                                                      |           |               |                | memory or logs.                                    |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_BOOT_BANNER                                                   | y         | n             | FAIL           | The boot banner prints the exact Zephyr version to |
+|                                                                      |           |               |                | the console, letting anyone with console access    |
+|                                                                      |           |               |                | fingerprint the firmware and match it against      |
+|                                                                      |           |               |                | known vulnerabilities for that release.            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_MBEDTLS_SSL_EXTENDED_MASTER_SECRET                            | n         | y             | FAIL           | The Extended Master Secret extension (RFC 7627)    |
+|                                                                      |           |               |                | binds the TLS 1.2 master secret to the handshake   |
+|                                                                      |           |               |                | transcript, preventing a man-in-the-middle from    |
+|                                                                      |           |               |                | giving two connections the same secrets to mount a |
+|                                                                      |           |               |                | triple-handshake attack.                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_EARLY_CONSOLE                                                 | y         | n             | FAIL           | Routes diagnostic output to the console from the   |
+|                                                                      |           |               |                | earliest boot stages, exposing boot-time internals |
+|                                                                      |           |               |                | to anyone watching the port.                       |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_OVERRIDE_FRAME_POINTER_DEFAULT                                | n         | y             | FAIL           | Makes frame pointer usage an explicit build        |
+|                                                                      |           |               |                | decision instead of inheriting whatever the        |
+|                                                                      |           |               |                | compiler's optimization level picks, keeping the   |
+|                                                                      |           |               |                | stack layout of release builds deterministic and   |
+|                                                                      |           |               |                | reviewable.                                        |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_PRINTK                                                        | y         | n             | FAIL           | printk output goes straight to the console;        |
+|                                                                      |           |               |                | leaving it enabled in production leaks whatever    |
+|                                                                      |           |               |                | diagnostic messages remain in the code.            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_TEST_RANDOM_GENERATOR                                         | y         | n             | FAIL           | Allows non-random number generators to back the    |
+|                                                                      |           |               |                | system RNG. Values produced this way are           |
+|                                                                      |           |               |                | predictable and must never seed security           |
+|                                                                      |           |               |                | functions.                                         |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_STATS                                                         | y         | n             | FAIL           | Statistics collection exposes counters about       |
+|                                                                      |           |               |                | internal operation that profile device behavior    |
+|                                                                      |           |               |                | and support reconnaissance.                        |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_ZVFS                                                          | y         | n             | FAIL           | Selects EXPERIMENTAL: the implementation is at an  |
+|                                                                      |           |               |                | experimental stage.                                |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_HTTP_SERVER                                                   | y         | n             | FAIL           | Selects EXPERIMENTAL: the implementation is at an  |
+|                                                                      |           |               |                | experimental stage.                                |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_SECURE_STORAGE_ITS_TRANSFORM_AEAD_KEY_PROVIDER_ENTRY_UID_HASH | y         | n             | FAIL           | Selects NOT_SECURE: the feature is inherently not  |
+|                                                                      |           |               |                | secure.                                            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+17 option(s) deviate from the hardening recommendations.
+
