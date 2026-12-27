@@ -107,7 +107,8 @@ check "the README names wip/next" says "$tip~2" README.md "--mr wip/next"
 message() { git -C "$1" cat-file commit "$2" | sed '1,/^$/d' | git hash-object --stdin; }
 check "a stage keeps its message" test "$(message "$SCRATCH/stack" "$tip~1")" = "$(message "$SCRATCH/seed" "$stages~1")"
 check "a stage keeps its author" test "$(git -C "$SCRATCH/stack" log -1 --format=%an "$tip~1")" = "Stage Author"
-check "a stage keeps its date" test "$(git -C "$SCRATCH/stack" log -1 --format=%aI "$tip~1")" = "2026-01-02T03:04:05+00:00"
+# As seconds and a zone: how git writes an ISO date at UTC differs between its versions.
+check "a stage keeps its date" test "$(git -C "$SCRATCH/stack" log -1 --format=%ad --date=raw "$tip~1")" = "1767323045 +0000"
 check "a stage changes what it changed before" test "$(git -C "$SCRATCH/stack" diff --name-only "$tip~1" "$tip")" = app/main.c
 check "the chain as written is still a chain" bash -c "cd '$SCRATCH/stack' && MAP_ONLY=1 bash '$TOOLS/sweep.sh' '$tip'"
 
