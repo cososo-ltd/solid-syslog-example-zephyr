@@ -29,6 +29,9 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "credentials.h"
 #include "device_settings.h"
 #include "login.h"
@@ -371,13 +374,21 @@ static void answer_logout(int socket, bool signed_in, struct http_response_ctx* 
     response->final_chunk = true;
 }
 
-/* Says on the console that the sessions were ended. */
+/* Says on the console and to the collector that the sessions were ended.
+ * The server's thread is in kernel mode, so it logs to the logger itself. */
 static void report_logout(const char* peer)
 {
     char text[LOGOUT_REPORT_SIZE];
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUTH,
+        .Severity = SOLIDSYSLOG_SEVERITY_INFORMATIONAL,
+        .MessageId = "LOGOUT",
+        .Msg = text,
+    };
 
     snprintk(text, sizeof(text), "logout from %s", peer);
     printk("%s\n", text);
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
 
 static void send_to_page(struct http_response_ctx* response)

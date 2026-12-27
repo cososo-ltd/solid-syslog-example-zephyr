@@ -15,6 +15,9 @@
 /* The device's one user. */
 #define LOGIN_USER "admin"
 
+/* Lets the login's thread log. Called once, before the server starts. */
+void login_start(void);
+
 /* Whether the form names the user and gives the password. The form is
  * whatever the peer sent, and need not be terminated. It is handed to the
  * login's own thread, which runs in user mode, and the caller waits for the

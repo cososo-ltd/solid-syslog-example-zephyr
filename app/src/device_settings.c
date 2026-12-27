@@ -11,6 +11,9 @@
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
 
+#include "SolidSyslog.h"
+#include "SolidSyslogZephyrLogger.h"
+
 #include "form.h"
 
 #define KEY_PREFIX "example/setting/"
@@ -39,6 +42,7 @@ static bool read_wanted(const char* form, size_t setting, char* wanted);
 static enum device_settings_answer change_to(char wanted[][DEVICE_SETTING_VALUE_SIZE], const char* by);
 static bool keep(size_t setting, const char* value);
 static void set(size_t setting, const char* value, const char* by);
+static void log_the_change(const char* text);
 static bool forget(size_t setting);
 static bool is_printable(const char* value);
 
@@ -195,6 +199,19 @@ static void set(size_t setting, const char* value, const char* by)
     printk("%s\n", text);
 
     snprintk(values[setting], sizeof(values[setting]), "%s", value);
+    log_the_change(text);
+}
+
+static void log_the_change(const char* text)
+{
+    const struct SolidSyslogMessage message = {
+        .Facility = SOLIDSYSLOG_FACILITY_AUDIT,
+        .Severity = SOLIDSYSLOG_SEVERITY_NOTICE,
+        .MessageId = "SETTING_CHANGED",
+        .Msg = text,
+    };
+
+    SolidSyslog_Log(SolidSyslogZephyrLogger_Get(), &message);
 }
 
 enum device_settings_answer device_settings_restore(const char* by)
