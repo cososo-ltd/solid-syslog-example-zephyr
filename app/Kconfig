@@ -21,16 +21,15 @@ config EXAMPLE_LOCATION
 	  At most 32 characters.
 
 config EXAMPLE_COLLECTOR_HOST
-	string "Collector the device sends its records to"
+	string "Collector the device sends its records to, until it is set"
 	default ""
 	help
-	  The syslog collector's name or numeric address, which main() gives
-	  to the logger. Where the collector is depends on the network the
-	  board is on, so each board's file under boards/ sets it. Left
-	  empty, the logger holds its records and sends none.
-
-	  This suits an example, whose collector is the PC beside the board.
-	  A product's collector is chosen where the device is installed, so a
-	  product reads it from its own settings and not from its build.
+	  The syslog collector's name or numeric address that the device
+	  starts with: the value its collector host setting has until a
+	  signed-in user changes it on the page, and after the settings are
+	  restored. Where the collector is depends on the network the board
+	  is on, so each board's file under boards/ sets it. Left empty, the
+	  logger holds its records and sends none until the setting names a
+	  collector. At most 63 characters.
 
 source "Kconfig.zephyr"

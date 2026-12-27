@@ -6,7 +6,7 @@ application. The application is a networked device that serves one page over
 HTTPS and takes a login. With SolidSyslog added, it sends a record of each
 start, login, sign-out and change of a setting to a syslog collector over
 mutual TLS, and keeps each record on flash, encrypted, until the collector
-has it.
+has it. Where the collector is, is set on the device's page.
 
 It runs under QEMU as `mps2/an385`, and on ST's NUCLEO-F767ZI.
 
@@ -21,11 +21,11 @@ restart, and on one that does not it ends with the restart.
 
 A browser that is signed in is also shown the device's settings, which are
 what whoever installs the device sets on its page, where the rest is set in
-the build. There is one, the location: a line of text the page shows. A
-setting that is changed outlasts a restart, and a button restores every
-setting to the value the build gave it, which for the location is
-`CONFIG_EXAMPLE_LOCATION`. A setting sent with no session is refused, and so
-is one the device cannot take, and neither changes anything.
+the build. They are the location, a line of text the page shows, and the
+collector's host and port. A setting that is changed outlasts a restart, and
+a button restores every setting to the value the build gave it. A setting
+sent with no session is refused, and so is one the device cannot take, and
+neither changes anything.
 
 Each thing it does uses a part of Zephyr:
 
@@ -54,6 +54,7 @@ each commit describes the application as it is there:
 | Baseline | serves its page and takes a login, with no SolidSyslog in it |
 | Stage 1 | sends a record of each event over mutual TLS, and shows SolidSyslog's reports on its console |
 | Stage 2 | keeps each record on flash, encrypted, until the collector has it |
+| Stage 3 | is told where its collector is on its page |
 
 What they add is small, because SolidSyslog's Zephyr pack makes the logger
 from Kconfig, and the application holds no code that sets one up.
@@ -89,28 +90,36 @@ from Kconfig, and the application holds no code that sets one up.
 
 3. **The application answers where the collector is.** The logger keeps no
    copy of the application's settings. It asks, by calling two functions the
-   application defines, and `collector.c` answers. The logger takes records
-   from the first call and holds them while the host it is given is empty,
-   which is until `main()` has registered the credentials:
+   application defines, and `collector.c` answers from the device's settings,
+   which gained two rows: the collector's host and its port. The logger takes
+   records from the first call and holds them while the host it is given is
+   empty, which is until `main()` has registered the credentials, and for as
+   long as the setting is left empty:
 
    ```c
    void SolidSyslogZephyrLogger_GetCollector(struct SolidSyslogZephyrLoggerCollector* collector)
    {
+       struct device_setting_view settings[DEVICE_SETTING_COUNT];
+
        if (atomic_get(&collector_is_named) != 0)
        {
-           snprintk(collector->Host, sizeof(collector->Host), "%s", CONFIG_EXAMPLE_COLLECTOR_HOST);
+           device_settings_read_all(settings);
+           snprintk(collector->Host, sizeof(collector->Host), "%s", settings[DEVICE_SETTING_COLLECTOR_HOST].value);
+           collector->Port = (uint16_t)strtoul(settings[DEVICE_SETTING_COLLECTOR_PORT].value, NULL, 10);
        }
    }
 
    uint32_t SolidSyslogZephyrLogger_GetCollectorVersion(void)
    {
-       return (uint32_t)atomic_get(&collector_is_named);
+       return (atomic_get(&collector_is_named) != 0) ? ((uint32_t)atomic_get(&moves) + 1U) : 0U;
    }
    ```
 
    The logger asks for the second before each record it sends, and for the
-   first only when that number has moved. The host is the build's, in each
-   board's file under `app/boards/`.
+   first only when that number has moved, which a change to either setting
+   makes it do. The records that were waiting go to the collector the
+   settings name when they are sent: a device whose collector has gone is
+   given another, and delivers what it kept.
 
 4. **Code in kernel mode logs to the logger.** `main()` logs the start, and
    the server's thread logs a sign-out. The call makes the record and returns,
@@ -177,8 +186,21 @@ from Kconfig, and the application holds no code that sets one up.
    buffer in RAM, which is sized for eight of the longest and keeps the
    newest.
 
+Two kinds of people decide where the records go, and the example keeps
+them apart. The engineer decides in the build what must not change in the
+field: that the device sends over mutual TLS and nothing else, which
+authority it trusts, which certificate it presents, and the name the
+collector's certificate must be for. Whoever installs the device decides on
+its page where the collector is. The build still gives the collector a first
+value, in each board's file under `app/boards/`, which is what restoring the
+settings returns to. A product that lets its installer choose the transport
+builds the others in, and answers with the transport as it answers with the
+host.
+
 A change to any setting is a record, made in the one function that changes
-one, and it says who changed what, from what and to what.
+one, and it says who changed what, from what and to what. It is logged once
+the change is in place, so the record of a collector that moved goes to the
+collector it moved to.
 
 Every record carries the three structured data elements RFC 5424 defines.
 The logger adds `meta` itself. `origin` and `timeQuality` are two more
@@ -328,7 +350,27 @@ mtls: <38>1 2026-12-26T21:40:14.425685Z zephyr-qemu example-device - LOGIN_ACCEP
 ```
 
 Under QEMU the device reaches the PC as `10.0.2.2`, which is where
-`app/boards/mps2_an385.conf` says its collector is.
+`app/boards/mps2_an385.conf` says its collector is until the setting is
+changed.
+
+To see the device follow its collector, start a second one on other ports:
+
+```sh
+python collector/collector.py --port 5515 --tls-port 6515 \
+  --tls-certificate certificates/collector.pem \
+  --tls-key certificates/collector-key.pem --client-ca certificates/ca.pem
+```
+
+Sign in on the page, set the collector port to 6515 and save. The second
+collector prints the record of the change, and the device's records from then
+on:
+
+```text
+mtls: <109>1 2026-12-26T15:33:56.717064Z zephyr-qemu example-device - SETTING_CHANGED [meta sequenceId="4" sysUpTime="620"][timeQuality tzKnown="1" isSynced="1"][origin software="example-device" swVersion="1.0.0"] setting changed by admin from 10.0.2.2:56513: collector-port "6514" to "6515"
+```
+
+The button that restores the settings sends them to the first collector
+again.
 
 Ctrl+A then X stops QEMU.
 
@@ -441,7 +483,7 @@ workspace's virtual environment is active.
 | `app/sample.yaml` | the scenario twister builds and runs |
 | `certificates/` | the script that makes the example's certificates |
 | `scripts/check_page.py` | fetches the page, tries the login, changes a setting and restores it, and signs out |
-| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, and that records made with no collector wait encrypted on the flash and are sent after a restart |
+| `scripts/check_under_qemu.py` | runs a built image under QEMU and checks its page, that a setting outlasts a restart, that records made with no collector wait encrypted on the flash through a restart, and that they follow the collector when its setting is changed |
 | `scripts/app_version.py` | reads `app/VERSION`, for the two checks above |
 | `scripts/sntp_responder.py` | answers SNTP with the PC's time, for a check or a desk with no NTP server in reach |
 | `collector/` | a small syslog collector, which prints the records the device sends |
@@ -463,6 +505,8 @@ They keep the example small, and none of them suits a product.
   secure storage a key the hardware protects.
 - The login form's percent-encoding is not undone, so the user name and the
   password are limited to characters a browser sends as they are.
+- The collector's host is a setting of at most 63 characters, where a name
+  in DNS may have 253.
 
 ## License
 
