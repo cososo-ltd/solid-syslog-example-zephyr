@@ -1,0 +1,23 @@
+name: Tools
+
+# Tests the scripts on this branch that write a branch, against a scratch chain.
+on:
+  pull_request:
+    paths:
+      - scripts/**
+      - .github/workflows/tools.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test scripts/next.sh
+        run: bash scripts/test-next.sh
+      - name: Test scripts/release.sh
+        run: bash scripts/test-release.sh

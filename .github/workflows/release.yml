@@ -1,0 +1,267 @@
+name: Release
+
+# Cuts this example's release once SolidSyslog's v<version> tag exists. One run
+# makes the four parts: the release/<version> branch pinned at the tag, the
+# evidence commit at its tip, this repository's own v<version> tag with its
+# GitHub Release and sweep-<version>.zip, and the row in main's README.
+#
+# The run builds and runs every stage itself, as the Sweep workflow does, on the
+# branch as it will be pushed. It is given no earlier Sweep run: the evidence is
+# of the release's own commits at the tag. scripts/release.sh says what refuses
+# a release.
+#
+# A dry run builds everything and pushes nothing: the branch is in the run's
+# artifact as a bundle, beside the Release's description, the zip and the README.
+# It takes any commit of SolidSyslog in place of the tag's. A release branch is
+# permanent, so a dry run is what an unticked box gets.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, as in release/<version>
+        required: true
+      tag:
+        description: The full SHA of the commit SolidSyslog's v<version> tag names
+        required: true
+      dry-run:
+        description: Build everything and push nothing
+        type: boolean
+        default: true
+
+run-name: Release ${{ inputs.version }}${{ inputs.dry-run && ', a dry run' || '' }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  STACK: ${{ github.event.repository.name }}
+
+jobs:
+  # The branch and its evidence commit.
+  branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      tip: ${{ steps.build.outputs.tip }}
+      zephyr-version: ${{ steps.pins.outputs.zephyr_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: stack
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cososo-ltd/solid-syslog
+          path: library
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The image SolidSyslog's CI pins at the tag, and the Zephyr it holds.
+      - name: Find the image and the Zephyr it holds
+        id: pins
+        env:
+          TAG: ${{ inputs.tag }}
+          LIBRARY: library
+        run: |
+          set -o pipefail
+          bash tools/scripts/pins.sh "$TAG" | tee pins.out
+          cat pins.out >> "$GITHUB_OUTPUT"
+
+      - name: Build the branch, and build and run every stage of it
+        id: build
+        working-directory: stack
+        env:
+          TAG: ${{ inputs.tag }}
+          IMAGE: ${{ steps.pins.outputs.image }}
+          ZEPHYR: ${{ steps.pins.outputs.zephyr }}
+          ZEPHYR_VERSION: ${{ steps.pins.outputs.zephyr_version }}
+          DRY_RUN: ${{ inputs.dry-run && '1' || '0' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rc=0
+          bash ../tools/scripts/release.sh "$VERSION" "$TAG" "$ZEPHYR" "$ZEPHYR_VERSION" ../library ../made > ../release.out || rc=$?
+          cat ../release.out
+          {
+            echo "## Release $VERSION"
+            sed -n 's/^refused=/- refused: /p; s/^would-refuse=/- a release would be refused: /p' ../release.out
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Exit 2 is also how awk and grep fail, so the refusal has to be named.
+          if [ "$rc" -eq 2 ] && grep -q '^refused=' ../release.out; then
+            echo "release/$VERSION is not cut"
+            exit 1
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          tip=$(sed -n 's/^tip=//p' ../release.out)
+          [ -n "$tip" ] || exit 1
+          echo "tip=$tip" >> "$GITHUB_OUTPUT"
+          git branch -f "release/$VERSION" "$tip"
+          git bundle create "../made/release-$VERSION.bundle" "release/$VERSION"
+          (cd ../made/sweep-out && zip -q -r "../sweep-$VERSION.zip" .)
+          echo "release/$VERSION would be \`$tip\`, $(sed -n 's/^stages=//p' ../release.out) stages on Zephyr $ZEPHYR_VERSION." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release
+          path: made/
+          if-no-files-found: ignore
+
+      # The stages carry workflows of their own, which the job's token may not
+      # push. A ruleset lets release/** be created and never rewritten or deleted.
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        if: ${{ !inputs.dry-run }}
+        id: push-token
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          owner: cososo-ltd
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
+      # The empty lease is the refusal to move a branch that is already there.
+      - name: Push release/${{ inputs.version }}
+        if: ${{ !inputs.dry-run }}
+        working-directory: stack
+        env:
+          GH_TOKEN: ${{ steps.push-token.outputs.token }}
+          TIP: ${{ steps.build.outputs.tip }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push -q "$remote" "--force-with-lease=refs/heads/release/$VERSION:" "$TIP:refs/heads/release/$VERSION"
+          echo "release/$VERSION is $TIP"
+
+  # This repository's own tag and GitHub Release, at the branch tip. With an
+  # asset named, gh creates the Release as a draft, uploads, then publishes, so a
+  # failed upload leaves a draft and not a Release without its file. The branch
+  # job cannot run twice for one version, so what may need a second attempt is
+  # here. The tag is created on a commit whose workflows are not main's, which is
+  # what the token's workflows permission is for.
+  publish:
+    needs: branch
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # release.sh has shown that every link SolidSyslog's documentation at the
+      # tag makes to this example's release branches is to this one.
+      - name: Check the link SolidSyslog's documentation makes resolves
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/tree/release/$VERSION"
+          for _ in 1 2 3 4 5; do
+            if curl -fsS -o /dev/null "$url"; then
+              echo "$url resolves"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "$url does not resolve" >&2
+          exit 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app-token
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          owner: cososo-ltd
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-workflows: write
+
+      - name: Create v${{ inputs.version }} and its Release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TIP: ${{ needs.branch.outputs.tip }}
+        run: |
+          # An earlier attempt may have left a draft, where its upload failed, or
+          # the Release itself, where it failed after publishing.
+          draft=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = true ]; then
+            gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          if [ "$draft" != false ]; then
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$TIP" \
+              --title "$VERSION" --latest --notes-file notes.md "sweep-$VERSION.zip"
+          fi
+          tagged=$(gh api "repos/${GITHUB_REPOSITORY}/commits/v$VERSION" --jq .sha)
+          [ "$tagged" = "$TIP" ] || { echo "v$VERSION is $tagged, and release/$VERSION is $TIP" >&2; exit 1; }
+          assets=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          [ "$assets" = "sweep-$VERSION.zip" ] || { echo "v$VERSION carries: $assets" >&2; exit 1; }
+          echo "v$VERSION is published at $tagged with $assets"
+
+  # main takes changes by pull request only, so the row is one, merged here.
+  readme:
+    needs: [branch, publish]
+    if: ${{ !inputs.dry-run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app-token
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          owner: cososo-ltd
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Add the release's row to main's README
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ inputs.tag }}
+          ZEPHYR_VERSION: ${{ needs.branch.outputs.zephyr-version }}
+        run: |
+          bash scripts/readme-row.sh README.md "$VERSION" "$TAG" "$ZEPHYR_VERSION"
+          if git diff --quiet -- README.md; then
+            echo "main's README already has the row"
+            exit 0
+          fi
+          # The branch is this workflow's own, so a second attempt writes it again
+          # and takes up the pull request the first one opened.
+          branch="docs/release-$VERSION-row"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$branch"
+          git commit -q -m "docs: the release/$VERSION row" -- README.md
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          url=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+          if [ -z "$url" ]; then
+            url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "docs: the release/$VERSION row" \
+              --body "The row for \`release/$VERSION\` in the Releases table, written by the Release workflow.")
+          fi
+          # A pull request is not mergeable until GitHub has compared it with main.
+          for _ in 1 2 3 4 5; do
+            if gh pr merge "$url" --rebase --delete-branch; then
+              echo "merged $url"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "$url is open and not merged" >&2
+          exit 1
