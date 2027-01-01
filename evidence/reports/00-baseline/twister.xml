@@ -1,0 +1,14 @@
+<testsuites>
+	<testsuite name="nucleo_f767zi/stm32f767xx" timestamp="2027-01-01T21:19:06.955943" time="0.0" tests="1" failures="0" errors="0" skipped="0">
+		<properties>
+			<property name="version" value="4e66dbffab0d" />
+		</properties>
+		<testcase classname="nucleo_f767zi/stm32f767xx:example.device" name="example.device" time="0.00" />
+	</testsuite>
+	<testsuite name="mps2/an385" timestamp="2027-01-01T21:19:06.955943" time="3.5" tests="1" failures="0" errors="0" skipped="0">
+		<properties>
+			<property name="version" value="4e66dbffab0d" />
+		</properties>
+		<testcase classname="mps2/an385:example.device" name="example.device" time="3.50" />
+	</testsuite>
+</testsuites>

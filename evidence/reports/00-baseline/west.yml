@@ -1,0 +1,42 @@
+manifest:
+  group-filter:
+  - -babblesim
+  - -optional
+  - -testing
+  projects:
+  - name: zephyr
+    url: https://github.com/zephyrproject-rtos/zephyr
+    revision: 4e66dbffab0d56bca34990519c5d1cdcc98dcf36
+    west-commands: scripts/west-commands.yml
+  - name: cmsis
+    url: https://github.com/zephyrproject-rtos/cmsis
+    revision: 512cc7e895e8491696b61f7ba8066b4a182569b8
+    path: modules/hal/cmsis
+    groups:
+    - hal
+  - name: cmsis_6
+    url: https://github.com/zephyrproject-rtos/CMSIS_6
+    revision: 1c1840af7a7e757d6e2fec3ddb0e5ce0dfcc93c8
+    path: modules/hal/cmsis_6
+    groups:
+    - hal
+  - name: hal_stm32
+    url: https://github.com/zephyrproject-rtos/hal_stm32
+    revision: c9550199186236d610092f4005f8c9bae2a6bfcf
+    path: modules/hal/stm32
+    groups:
+    - hal
+  - name: mbedtls
+    url: https://github.com/zephyrproject-rtos/mbedtls
+    revision: c43f34b93797e81fd0257c30004dcd0ae332ae51
+    path: modules/crypto/mbedtls
+    groups:
+    - crypto
+  - name: tf-psa-crypto
+    url: https://github.com/zephyrproject-rtos/tf-psa-crypto
+    revision: 765af96a20a2b408474dcd950372ba9af4d26b62
+    path: modules/crypto/tf-psa-crypto
+    groups:
+    - crypto
+  self:
+    path: solid-syslog-example-zephyr

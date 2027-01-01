@@ -1,0 +1,935 @@
+
+>>> check out 642b564 feat: send a record of each event to a collector over mutual TLS
+
+>>> west update
+=== updating zephyr (zephyr):
+HEAD is now at 4e66dbffa release: Zephyr 4.5.1
+=== updating solid-syslog (modules/lib/solid-syslog):
+--- solid-syslog: initializing
+Initialized empty Git repository in /sweep/modules/lib/solid-syslog/.git/
+--- solid-syslog: fetching, need revision 48b0c08aff4fda3be7ed1e44b54cc002d03b8f3d
+From https://github.com/cososo-ltd/solid-syslog
+ * branch            48b0c08aff4fda3be7ed1e44b54cc002d03b8f3d -> FETCH_HEAD
+HEAD is now at 48b0c08 chore(main): release 0.7.0 (#1477)
+HEAD is now at 48b0c08 chore(main): release 0.7.0 (#1477)
+=== updating cmsis (modules/hal/cmsis):
+HEAD is now at 512cc7e cmsis: pac_armv81.h missing
+=== updating cmsis_6 (modules/hal/cmsis_6):
+HEAD is now at 1c1840a Add SCTLR bitfield definition for Cortex-R (#317)
+=== updating hal_stm32 (modules/hal/stm32):
+HEAD is now at c955019 lib: stm32_psa_crypto_drivers: AES authenticated encryption HAL driver
+=== updating mbedtls (modules/crypto/mbedtls):
+HEAD is now at c43f34b [zep noup] Allow generic path for TF-PSA-Crypto dispatch
+=== updating tf-psa-crypto (modules/crypto/tf-psa-crypto):
+HEAD is now at 765af96 [zep noup][tf-m] Re-add support for AES Keywrap for TF-M
+
+>>> make the certificates
+made ca.pem, collector.pem, collector-key.pem, device.pem, device-key.pem in /sweep/solid-syslog-example-zephyr/certificates
+the device's certificate is for zephyr-qemu, zephyr-nucleo, localhost and 127.0.0.1
+the collector's certificate is for collector.example
+valid until 2027-01-31 21:20 UTC
+
+>>> twister
+INFO    - Using Ninja..
+INFO    - Zephyr version: 4e66dbffab0d
+INFO    - Using 'zephyr/gnu' toolchain variant.
+INFO    - Building initial testsuite list...
+INFO    - Built testsuite list in 0.00 seconds
+INFO    - Writing JSON report /sweep/twister-out/testplan.json
+INFO    - JOBS: 4
+INFO    - Adding tasks to the queue...
+INFO    - Added initial list of jobs to queue
+INFO    - Total complete:    1/   2  50%  built (not run):    1, filtered:    0, failed:    0, error:    0INFO    - Total complete:    2/   2  100%  built (not run):    1, filtered:    0, failed:    0, error:    0
+INFO    - 1 test scenarios (2 configurations) selected, 0 configurations filtered (0 by static filter, 0 at runtime).
+INFO    - 1 of 2 executed test configurations passed (50.00%), 1 built (not run), 0 failed, 0 errored, with no warnings in 70.69 seconds.
+INFO    - 1 of 1 executed test cases passed (100.00%) on 1 out of total 1784 platforms (0.06%).
+INFO    - 1 selected test cases not executed: 1 not run (built only).
+INFO    - 1 test configurations executed on platforms, 1 test configurations were only built.
+INFO    - Saving reports...
+INFO    - Writing JSON report /sweep/twister-out/twister.json
+INFO    - Writing xunit report /sweep/twister-out/twister.xml...
+INFO    - Writing xunit report /sweep/twister-out/twister_report.xml...
+INFO    - Run completed
+
+>>> check under QEMU
+-- west build: making build dir /sweep/build pristine
+-- west build: generating a build system
+Loading Zephyr default modules (Zephyr base).
+-- Application: /sweep/solid-syslog-example-zephyr/app
+-- CMake version: 3.31.6
+-- Found Python3: /opt/zephyr-venv/bin/python3 (found suitable version "3.13.5", minimum required is "3.12") found components: Interpreter
+-- Cache files will be written to: /root/.cache/zephyr
+-- Zephyr version: 4.5.1 (/sweep/zephyr)
+-- Found west (found suitable version "1.5.0", minimum required is "0.14.0")
+-- Board: mps2, qualifiers: an385
+-- Found host-tools: zephyr 1.0.1 (/opt/zephyr-sdk)
+-- Found toolchain: zephyr 1.0.1 (/opt/zephyr-sdk)
+-- Found Dtc: /usr/bin/dtc (found suitable version "1.7.2", minimum required is "1.4.6")
+-- Found BOARD.dts: /sweep/zephyr/boards/arm/mps2/mps2_an385.dts
+-- Found devicetree overlay: /sweep/solid-syslog-example-zephyr/app/boards/mps2_an385.overlay
+-- Generated zephyr.dts: /sweep/build/zephyr/zephyr.dts
+-- Generated pickled edt: /sweep/build/zephyr/edt.pickle
+-- Generated devicetree_generated.h: /sweep/build/zephyr/include/generated/zephyr/devicetree_generated.h
+
+warning: Not secure symbol TEST_RANDOM_GENERATOR is enabled.
+
+
+warning: Not secure symbol SECURE_STORAGE_ITS_TRANSFORM_AEAD_KEY_PROVIDER_ENTRY_UID_HASH is enabled.
+
+Parsing /sweep/solid-syslog-example-zephyr/app/Kconfig
+Loaded configuration '/sweep/zephyr/boards/arm/mps2/mps2_an385_defconfig'
+Merged configuration '/sweep/solid-syslog-example-zephyr/app/prj.conf'
+Merged configuration '/sweep/solid-syslog-example-zephyr/app/boards/mps2_an385.conf'
+Merged configuration '/sweep/build/zephyr/misc/generated/extra_kconfig_options.conf'
+Configuration saved to '/sweep/build/zephyr/.config'
+Kconfig header saved to '/sweep/build/zephyr/include/generated/zephyr/autoconf.h'
+-- Could NOT find Ccache (missing: CCACHE) (Required is at least version "4.12")
+Hint: The project() command has not yet been called.  It sets up system-specific search paths.
+-- Found GnuLd: /opt/zephyr-sdk/gnu/arm-zephyr-eabi/arm-zephyr-eabi/bin/ld.bfd (found version "2.43.1")
+-- The C compiler identification is GNU 14.3.0
+-- The CXX compiler identification is GNU 14.3.0
+-- The ASM compiler identification is GNU
+-- Found assembler: /opt/zephyr-sdk/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-gcc
+CMake Warning at /sweep/zephyr/subsys/random/CMakeLists.txt:12 (message):
+  
+
+      Warning: CONFIG_TIMER_RANDOM_GENERATOR and CONFIG_TEST_CSPRNG_GENERATOR are
+      not truly random generators. This capability is not secure and it is
+      provided for testing purposes only. Use it carefully.
+
+
+CMake Warning at /sweep/zephyr/subsys/secure_storage/src/its/CMakeLists.txt:40 (message):
+  
+
+        The PSA ITS encryption key provider in use is not secure.
+        It's only intended for functional support.
+        This means that the data and keys stored via the PSA APIs will not be secure at rest.
+        Use a secure key provider if possible.
+
+
+-- Found Python3: /opt/zephyr-venv/bin/python3 (found version "3.13.5") found components: Interpreter
+-- Performing Test C_COMPILER_SUPPORTS_WFORMAT_SIGNEDNESS
+-- Performing Test C_COMPILER_SUPPORTS_WFORMAT_SIGNEDNESS - Success
+-- Found gen_kobject_list: /sweep/zephyr/scripts/build/gen_kobject_list.py
+-- Configuring done (4.2s)
+-- Generating done (0.2s)
+-- Build files have been written to: /sweep/build
+-- west build: building application
+[1/588] Generating include/generated/zephyr/app_version.h
+[2/588] Preparing syscall dependency handling
+
+[3/588] Generating include/generated/zephyr/version.h
+-- Zephyr version: 4.5.1 (/sweep/zephyr), build: 4e66dbffab0d
+[4/588] Generating zephyr/include/generated/device-key.pem.inc
+[5/588] Generating zephyr/include/generated/device.pem.inc
+[6/588] Generating zephyr/include/generated/ca.pem.inc
+[7/588] Generating misc/generated/syscalls_subdirs.trigger
+[8/588] Generating misc/generated/syscalls.json, misc/generated/struct_tags.json
+[9/588] Generating include/generated/device-api-sections.ld, include/generated/device-api-sections.cmake
+[10/588] Generating include/generated/zephyr/driver-validation.h
+[11/588] Generating include/generated/zephyr/syscall_dispatch.c, include/generated/zephyr/syscall_exports_llext.c, syscall_weakdefs_llext.c, include/generated/zephyr/syscall_list.h
+[12/588] Generating include/generated/zephyr/kobj-types-enum.h, include/generated/zephyr/otype-to-str.h, include/generated/zephyr/otype-to-size.h
+[13/588] Building C object zephyr/lib/heap/CMakeFiles/heap_constants.dir/heap_constants.c.obj
+[14/588] Generating ../../include/generated/zephyr/heap_constants.h
+[15/588] Building C object zephyr/CMakeFiles/offsets.dir/arch/arm/core/offsets/offsets.c.obj
+[16/588] Generating include/generated/zephyr/offsets.h
+[17/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/everest/CMakeFiles/everest.dir/library/x25519.c.obj
+[18/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/everest/CMakeFiles/everest.dir/library/Hacl_Curve25519_joined.c.obj
+[19/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/aesce.c.obj
+[20/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/p256-m/CMakeFiles/p256-m.dir/p256-m_driver_entrypoints.c.obj
+[21/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/aesni.c.obj
+[22/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/p256-m/CMakeFiles/p256-m.dir/p256-m/p256-m.c.obj
+[23/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/bignum_mod.c.obj
+[24/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/aria.c.obj
+[25/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/bignum_mod_raw.c.obj
+[26/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/camellia.c.obj
+[27/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ccm.c.obj
+[28/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/block_cipher.c.obj
+[29/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/chacha20_neon.c.obj
+[30/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/chacha20.c.obj
+[31/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/chachapoly.c.obj
+[32/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/cipher.c.obj
+[33/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/cipher_wrap.c.obj
+[34/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ctr_drbg.c.obj
+[35/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/cmac.c.obj
+[36/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/aes.c.obj
+[37/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ecjpake.c.obj
+[38/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ecp_curves_new.c.obj
+[39/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ecdsa.c.obj
+[40/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ecp_curves.c.obj
+[41/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/bignum_core.c.obj
+[42/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/entropy.c.obj
+[43/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/entropy_poll.c.obj
+[44/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/md5.c.obj
+[45/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/poly1305.c.obj
+[46/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/hmac_drbg.c.obj
+[47/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_cipher.c.obj
+[48/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_aead.c.obj
+[49/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/gcm.c.obj
+[50/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/bignum.c.obj
+[51/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ecp.c.obj
+[52/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_hash.c.obj
+[53/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_pake.c.obj
+[54/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_ffdh.c.obj
+[55/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_ecp.c.obj
+[56/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/ripemd160.c.obj
+[57/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/rsa.c.obj
+[58/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_xof.c.obj
+[59/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_util_internal.c.obj
+[60/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/sha1.c.obj
+[61/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/sha3.c.obj
+[62/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/rsa_alt_helpers.c.obj
+[63/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_mac.c.obj
+[64/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/pqcp/CMakeFiles/pqcp.dir/src/psa_crypto_mldsa.c.obj
+[65/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/pqcp/CMakeFiles/pqcp.dir/src/wrap_mldsa_native.c.obj
+[66/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/psa_crypto_rsa.c.obj
+[67/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/sha512.c.obj
+[68/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/lmots.c.obj
+[69/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/nist_kw.c.obj
+[70/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/lms.c.obj
+[71/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pk_rsa.c.obj
+[72/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pk_ecc.c.obj
+[73/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/drivers/builtin/CMakeFiles/builtin.dir/src/sha256.c.obj
+[74/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pk_wrap.c.obj
+[75/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pkwrite.c.obj
+[76/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/platform/CMakeFiles/platform.dir/platform.c.obj
+[77/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/md.c.obj
+[78/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pkparse.c.obj
+[79/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/platform/CMakeFiles/platform.dir/threading.c.obj
+[80/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/platform/CMakeFiles/platform.dir/platform_util.c.obj
+[81/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/extras/CMakeFiles/extras.dir/pk.c.obj
+[82/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/asn1write.c.obj
+[83/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/asn1parse.c.obj
+[84/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/platform/CMakeFiles/platform.dir/memory_buffer_alloc.c.obj
+[85/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/constant_time.c.obj
+[86/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/pkcs5.c.obj
+[87/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/base64.c.obj
+[88/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/oid.c.obj
+[89/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/utilities/CMakeFiles/utilities.dir/pem.c.obj
+[90/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_crypto_client.c.obj
+[91/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_its_file.c.obj
+[92/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_crypto_storage.c.obj
+[93/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/tf_psa_crypto_version.c.obj
+[94/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_crypto_random.c.obj
+[95/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_util.c.obj
+[96/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/sweep/modules/crypto/tf-psa-crypto/dispatch/psa_crypto_driver_wrappers_no_static.c.obj
+[97/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/error.c.obj
+[98/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_crypto_slot_management.c.obj
+[99/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/mbedtls_config.c.obj
+[100/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/tf_psa_crypto_config.c.obj
+[101/588] Building C object zephyr/arch/common/CMakeFiles/isr_tables.dir/isr_tables.c.obj
+[102/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/pkcs7.c.obj
+[103/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509_crl.c.obj
+[104/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509_create.c.obj
+[105/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509_csr.c.obj
+[106/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509write.c.obj
+[107/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509_oid.c.obj
+[108/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509write_crt.c.obj
+[109/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509write_csr.c.obj
+[110/588] Building C object CMakeFiles/app.dir/src/boot_count.c.obj
+[111/588] Building C object CMakeFiles/app.dir/src/credentials.c.obj
+[112/588] Building C object CMakeFiles/app.dir/src/collector.c.obj
+[113/588] Building C object CMakeFiles/app.dir/src/main.c.obj
+[114/588] Building C object CMakeFiles/app.dir/src/crypto_locks.c.obj
+[115/588] Building C object CMakeFiles/app.dir/src/form.c.obj
+[116/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509.c.obj
+[117/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedx509.dir/x509_crt.c.obj
+[118/588] Building C object CMakeFiles/app.dir/src/device_settings.c.obj
+[119/588] Building C object CMakeFiles/app.dir/src/login.c.obj
+[120/588] Building C object CMakeFiles/app.dir/src/reset_cause.c.obj
+[121/588] Building C object CMakeFiles/app.dir/src/page.c.obj
+[122/588] Building C object CMakeFiles/app.dir/src/session.c.obj
+[123/588] Building C object CMakeFiles/app.dir/src/wall_clock.c.obj
+[124/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/hash/hash_func32_murmur3.c.obj
+[125/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/libc/validate_libc.c.obj
+[126/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/boot_banner.c.obj
+[127/588] Building C object CMakeFiles/app.dir/src/web_server.c.obj
+[128/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/printk.c.obj
+[129/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/cbprintf_packaged.c.obj
+[130/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/cbprintf_complete.c.obj
+[131/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/heap/heap.c.obj
+[132/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/dec.c.obj
+[133/588] Building C object modules/mbedtls/mbedtls/tf-psa-crypto/core/CMakeFiles/tfpsacrypto.dir/psa_crypto.c.obj
+[134/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/clock.c.obj
+[135/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/reboot.c.obj
+[136/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/hex.c.obj
+[137/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/set.c.obj
+[138/588] Linking C static library modules/mbedtls/mbedtls/tf-psa-crypto/core/libtfpsacrypto.a
+[139/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/os/mpsc_pbuf.c.obj
+[140/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/timeutil.c.obj
+[141/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/bitmask.c.obj
+[142/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/rb.c.obj
+[143/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/last_section_id.c.obj
+[144/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/getopt/getopt.c.obj
+[145/588] Building C object zephyr/CMakeFiles/zephyr.dir/misc/generated/configs.c.obj
+[146/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/getopt/getopt_common.c.obj
+[147/588] Building C object zephyr/CMakeFiles/zephyr.dir/soc/arm/mps2/soc.c.obj
+[148/588] Building C object zephyr/CMakeFiles/zephyr.dir/lib/utils/bitarray.c.obj
+[149/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/log_cache.c.obj
+[150/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/backends/log_backend_uart.c.obj
+[151/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/log_output.c.obj
+[152/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/log_msg.c.obj
+[153/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/log_core.c.obj
+[154/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/stats/stats.c.obj
+[155/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/mem_mgmt/mem_attr.c.obj
+[156/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/logging/log_mgmt.c.obj
+[157/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/storage/flash_map/flash_map_layout.c.obj
+[158/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/storage/flash_map/flash_map_default.c.obj
+[159/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/tracing/tracing_none.c.obj
+[160/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/storage/flash_map/flash_map.c.obj
+[161/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/net/lib/utils/addr_utils.c.obj
+[162/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/net/lib/sntp/sntp_simple.c.obj
+[163/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/settings/src/settings_init.c.obj
+[164/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/settings/src/settings_line.c.obj
+[165/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/settings/src/settings_store.c.obj
+[166/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/settings/src/settings.c.obj
+[167/588] Building C object zephyr/CMakeFiles/zephyr.dir/kernel/userspace/mutex.c.obj
+[168/588] Building C object zephyr/CMakeFiles/zephyr.dir/kernel/userspace/user_work.c.obj
+[169/588] Building C object zephyr/CMakeFiles/zephyr.dir/kernel/sys/thread_entry.c.obj
+[170/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/settings/src/settings_zms.c.obj
+[171/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/net/lib/sntp/sntp.c.obj
+[172/588] Building C object zephyr/CMakeFiles/zephyr.dir/kernel/userspace/sem.c.obj
+[173/588] Building C object zephyr/arch/common/CMakeFiles/arch__common.dir/sw_isr_common.c.obj
+[174/588] Building C object zephyr/arch/common/CMakeFiles/arch__common.dir/init.c.obj
+[175/588] Linking C static library zephyr/arch/common/libisr_tables.a
+[176/588] Building C object zephyr/arch/common/CMakeFiles/arch__common.dir/instr_mem.c.obj
+[177/588] Building C object zephyr/arch/common/CMakeFiles/arch__common.dir/xip.c.obj
+[178/588] Building ASM object zephyr/arch/arch/arm/core/CMakeFiles/arch__arm__core.dir/nmi_on_reset.S.obj
+[179/588] Building C object zephyr/arch/common/CMakeFiles/arch__common.dir/semihost.c.obj
+[180/588] Building C object zephyr/CMakeFiles/zephyr.dir/drivers/flash/flash_util.c.obj
+[181/588] Building C object zephyr/arch/arch/arm/core/CMakeFiles/arch__arm__core.dir/fatal.c.obj
+[182/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/fault_s.S.obj
+[183/588] Building ASM object zephyr/arch/arch/arm/core/CMakeFiles/arch__arm__core.dir/userspace.S.obj
+[184/588] Building C object zephyr/arch/arch/arm/core/CMakeFiles/arch__arm__core.dir/nmi.c.obj
+[185/588] Building C object zephyr/arch/arch/arm/core/CMakeFiles/arch__arm__core.dir/tls.c.obj
+[186/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/fpu.c.obj
+[187/588] Building C object zephyr/CMakeFiles/zephyr.dir/subsys/kvss/zms/zms.c.obj
+[188/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/vector_table.S.obj
+[189/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/reset.S.obj
+[190/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/svc.S.obj
+[191/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/scb.c.obj
+[192/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/thread.c.obj
+[193/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/cpu_idle.c.obj
+[194/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/irq_manage.c.obj
+[195/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/prep_c.c.obj
+[196/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/swap_helper.S.obj
+[197/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/exc_exit.c.obj
+[198/588] Building ASM object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/__aeabi_read_tp.S.obj
+[199/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/semihost.c.obj
+[200/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/thread_abort.c.obj
+[201/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/irq_init.c.obj
+[202/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/isr_wrapper.c.obj
+[203/588] Building C object zephyr/arch/arch/arm/core/mpu/CMakeFiles/arch__arm__core__mpu.dir/arm_mpu_regions.c.obj
+[204/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/assert.c.obj
+[205/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/cbprintf.c.obj
+[206/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/errno_wrap.c.obj
+[207/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/exit.c.obj
+[208/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/chk_fail.c.obj
+[209/588] Building C object zephyr/arch/arch/arm/core/mpu/CMakeFiles/arch__arm__core__mpu.dir/arm_core_mpu.c.obj
+[210/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/locks.c.obj
+[211/588] Building C object zephyr/lib/libc/picolibc/CMakeFiles/lib__libc__picolibc.dir/stdio.c.obj
+[212/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/time/time.c.obj
+[213/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/stdlib/calloc.c.obj
+[214/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/stdlib/reallocarray.c.obj
+[215/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/stdlib/abort.c.obj
+[216/588] Building C object zephyr/arch/arch/arm/core/cortex_m/CMakeFiles/arch__arm__core__cortex_m.dir/fault.c.obj
+[217/588] Building C object zephyr/arch/arch/arm/core/mpu/CMakeFiles/arch__arm__core__mpu.dir/arm_mpu.c.obj
+[218/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/errno/errno.c.obj
+[219/588] Building C object zephyr/lib/libc/common/CMakeFiles/lib__libc__common.dir/source/stdlib/malloc.c.obj
+[220/588] Building C object zephyr/lib/net_buf/CMakeFiles/lib__net_buf.dir/buf.c.obj
+[221/588] Building C object zephyr/lib/net_buf/CMakeFiles/lib__net_buf.dir/buf_simple.c.obj
+[222/588] Building C object zephyr/lib/os/zvfs/CMakeFiles/lib__os__zvfs.dir/zvfs_poll.c.obj
+[223/588] Building C object zephyr/lib/os/zvfs/CMakeFiles/lib__os__zvfs.dir/zvfs_fdtable.c.obj
+[224/588] Building C object zephyr/lib/os/zvfs/CMakeFiles/lib__os__zvfs.dir/zvfs_eventfd.c.obj
+[225/588] Building C object zephyr/subsys/portability/posix/c_lib_ext/CMakeFiles/subsys__portability__posix__c_lib_ext.dir/fnmatch.c.obj
+[226/588] Building C object zephyr/lib/os/zvfs/CMakeFiles/lib__os__zvfs.dir/zvfs_select.c.obj
+[227/588] Building C object zephyr/subsys/random/CMakeFiles/subsys__random.dir/random_timer.c.obj
+[228/588] Building C object zephyr/subsys/random/CMakeFiles/subsys__random.dir/random_handlers.c.obj
+[229/588] Building C object zephyr/subsys/portability/posix/c_lib_ext/CMakeFiles/subsys__portability__posix__c_lib_ext.dir/getentropy.c.obj
+[230/588] Building C object zephyr/subsys/portability/posix/c_lib_ext/CMakeFiles/subsys__portability__posix__c_lib_ext.dir/getopt_shim.c.obj
+[231/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc4_sw.c.obj
+[232/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc8_sw.c.obj
+[233/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc16_sw.c.obj
+[234/588] Building C object zephyr/subsys/random/CMakeFiles/subsys__random.dir/random_test_csprng.c.obj
+[235/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc7_sw.c.obj
+[236/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc32c_sw.c.obj
+[237/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc24_sw.c.obj
+[238/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc32k_4_2_sw.c.obj
+[239/588] Building C object zephyr/subsys/crc/CMakeFiles/subsys__crc.dir/crc32_sw.c.obj
+[240/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/hostname.c.obj
+[241/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/getnameinfo.c.obj
+[242/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/sockets_misc.c.obj
+[243/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/getaddrinfo.c.obj
+[244/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/tls_credentials/tls_credentials_digest_raw.c.obj
+[245/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/tls_credentials/tls_credentials_info_raw.c.obj
+[246/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/tls_credentials/tls_credentials_volatile.c.obj
+[247/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/sockets_service.c.obj
+[248/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/sockets.c.obj
+[249/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/sockets_inet.c.obj
+[250/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_timeout.c.obj
+[251/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_core.c.obj
+[252/588] Building C object zephyr/subsys/net/CMakeFiles/subsys__net.dir/lib/sockets/sockets_tls.c.obj
+[253/588] Building C object zephyr/subsys/net/l2/ethernet/CMakeFiles/subsys__net__l2__ethernet.dir/ethernet.c.obj
+[254/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/icmp.c.obj
+[255/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_mgmt.c.obj
+[256/588] Building C object zephyr/subsys/net/l2/ethernet/CMakeFiles/subsys__net__l2__ethernet.dir/arp.c.obj
+[257/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/utils.c.obj
+[258/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_tc.c.obj
+[259/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/connection.c.obj
+[260/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/icmpv4.c.obj
+[261/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/route_ipv4.c.obj
+[262/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/ipv4.c.obj
+[263/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_pkt.c.obj
+[264/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/route.c.obj
+[265/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/udp.c.obj
+[266/588] Building C object zephyr/subsys/net/lib/config/CMakeFiles/subsys__net__lib__config.dir/init.c.obj
+[267/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_context.c.obj
+[268/588] Building C object zephyr/subsys/net/lib/dns/CMakeFiles/subsys__net__lib__dns.dir/dns_pack.c.obj
+[269/588] Building C object zephyr/subsys/net/lib/config/CMakeFiles/subsys__net__lib__config.dir/init_clock_sntp.c.obj
+[270/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/net_if.c.obj
+[271/588] Building C object zephyr/subsys/net/lib/dns/CMakeFiles/subsys__net__lib__dns.dir/dispatcher.c.obj
+[272/588] Building C object zephyr/subsys/net/lib/http/CMakeFiles/subsys__net__lib__http.dir/http_parser_url.c.obj
+[273/588] Building C object zephyr/subsys/net/lib/http/CMakeFiles/subsys__net__lib__http.dir/http_parser.c.obj
+[274/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/common.c.obj
+[275/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/transform/aead.c.obj
+[276/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/transform/aead_get_nonce.c.obj
+[277/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/implementation.c.obj
+[278/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/transform/aead_get_scheme.c.obj
+[279/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/transform/aead_crypt.c.obj
+[280/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/transform/aead_get_key.c.obj
+[281/588] Building C object zephyr/subsys/net/lib/http/CMakeFiles/subsys__net__lib__http.dir/http_server_http1.c.obj
+[282/588] Building C object zephyr/subsys/secure_storage/CMakeFiles/subsys__secure_storage.dir/src/its/store/settings.c.obj
+[283/588] Building C object zephyr/drivers/console/CMakeFiles/drivers__console.dir/uart_console.c.obj
+[284/588] Building C object zephyr/drivers/entropy/CMakeFiles/drivers__entropy.dir/entropy_handlers.c.obj
+[285/588] Building C object zephyr/drivers/flash/CMakeFiles/drivers__flash.dir/flash_page_layout.c.obj
+[286/588] Building C object zephyr/drivers/flash/CMakeFiles/drivers__flash.dir/flash_semihost.c.obj
+[287/588] Building C object zephyr/drivers/gpio/CMakeFiles/drivers__gpio.dir/gpio_cmsdk_ahb.c.obj
+[288/588] Building C object zephyr/subsys/net/lib/dns/CMakeFiles/subsys__net__lib__dns.dir/resolve.c.obj
+[289/588] Building C object zephyr/drivers/flash/CMakeFiles/drivers__flash.dir/flash_simulator.c.obj
+[290/588] Building C object zephyr/subsys/net/lib/http/CMakeFiles/subsys__net__lib__http.dir/http_server_core.c.obj
+[291/588] Building C object zephyr/drivers/gpio/CMakeFiles/drivers__gpio.dir/gpio_mmio32.c.obj
+[292/588] Building C object zephyr/drivers/pinctrl/CMakeFiles/drivers__pinctrl.dir/common.c.obj
+[293/588] Building C object zephyr/drivers/hwinfo/CMakeFiles/drivers__hwinfo.dir/hwinfo_weak_impl.c.obj
+[294/588] Building C object zephyr/drivers/flash/CMakeFiles/drivers__flash.dir/flash_handlers.c.obj
+[295/588] Building C object zephyr/drivers/pinctrl/CMakeFiles/drivers__pinctrl.dir/pinctrl_arm_mps2.c.obj
+[296/588] Building C object zephyr/drivers/hwinfo/CMakeFiles/drivers__hwinfo.dir/hwinfo_handlers.c.obj
+[297/588] Building C object zephyr/drivers/timer/CMakeFiles/drivers__timer.dir/sys_clock_init.c.obj
+[298/588] Building C object zephyr/drivers/serial/CMakeFiles/drivers__serial.dir/uart_cmsdk_apb.c.obj
+[299/588] Building C object zephyr/drivers/timer/CMakeFiles/drivers__timer.dir/cortex_m_systick.c.obj
+[300/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogChannel.c.obj
+[301/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullChannel.c.obj
+[302/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStatic.c.obj
+[303/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogError.c.obj
+[304/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogPendingEvents.c.obj
+[305/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogEventSd.c.obj
+[306/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslog.c.obj
+[307/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogErrorCategoryName.c.obj
+[308/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogErrorName.c.obj
+[309/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSeverityName.c.obj
+[310/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogConfigLock.c.obj
+[311/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSwitchingSender.c.obj
+[312/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSwitchingSenderStatic.c.obj
+[313/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBuffer.c.obj
+[314/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTimestampFormatter.c.obj
+[315/588] Building C object zephyr/subsys/net/ip/CMakeFiles/subsys__net__ip.dir/tcp.c.obj
+[316/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFormatter.c.obj
+[317/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStackScratch.c.obj
+[318/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSharedScratch.c.obj
+[319/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSharedScratchStatic.c.obj
+[320/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMessageFormatter.c.obj
+[321/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMetaSdStatic.c.obj
+[322/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMetaSd.c.obj
+[323/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogPassthroughBuffer.c.obj
+[324/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogPassthroughBufferStatic.c.obj
+[325/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogCircularBufferStatic.c.obj
+[326/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogCircularBuffer.c.obj
+[327/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogPoolAllocator.c.obj
+[328/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullMutex.c.obj
+[329/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMutex.c.obj
+[330/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSender.c.obj
+[331/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSenderHealth.c.obj
+[332/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullSender.c.obj
+[333/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullSd.c.obj
+[334/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStreamOpenHealth.c.obj
+[335/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullStore.c.obj
+[336/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStore.c.obj
+[337/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullBuffer.c.obj
+[338/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullSecurityPolicy.c.obj
+[339/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullBlockDevice.c.obj
+[340/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogCrc16.c.obj
+[341/588] Building C object zephyr/drivers/ethernet/CMakeFiles/drivers__ethernet.dir/eth_smsc911x.c.obj
+[342/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogCrc16Policy.c.obj
+[343/588] Building C object zephyr/drivers/serial/CMakeFiles/drivers__serial.dir/uart_handlers.c.obj
+[344/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStructuredData.c.obj
+[345/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStream.c.obj
+[346/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullStream.c.obj
+[347/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTlsFingerprint.c.obj
+[348/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogHeaderField.c.obj
+[349/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogEndpointHost.c.obj
+[350/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSdElement.c.obj
+[351/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTimeQualitySd.c.obj
+[352/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTimeQualitySdStatic.c.obj
+[353/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogOriginSd.c.obj
+[354/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSdValue.c.obj
+[355/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogOriginSdStatic.c.obj
+[356/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogDiscardPolicy.c.obj
+[357/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFile.c.obj
+[358/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullFile.c.obj
+[359/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockStoreStatic.c.obj
+[360/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogRecordStoreStatic.c.obj
+[361/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockSequenceStatic.c.obj
+[362/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockDevice.c.obj
+[363/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogRecordStore.c.obj
+[364/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockSequence.c.obj
+[365/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFileBlockDeviceStatic.c.obj
+[366/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNorFlash.c.obj
+[367/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockStore.c.obj
+[368/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFileBlockDevice.c.obj
+[369/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullNorFlash.c.obj
+[370/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNorFlashBlockDeviceStatic.c.obj
+[371/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogUdpPayload.c.obj
+[372/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogResolver.c.obj
+[373/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogDatagram.c.obj
+[374/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullResolver.c.obj
+[375/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogDatagramErrorsName.c.obj
+[376/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogAddressErrorsName.c.obj
+[377/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogAesGcmPolicyErrorsName.c.obj
+[378/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogChannelErrorsName.c.obj
+[379/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogAtomicCounterErrorsName.c.obj
+[380/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogCircularBufferErrorsName.c.obj
+[381/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNorFlashBlockDevice.c.obj
+[382/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogErrorsName.c.obj
+[383/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogBlockStoreErrorsName.c.obj
+[384/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogHmacSha256PolicyErrorsName.c.obj
+[385/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMetaSdErrorsName.c.obj
+[386/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFileBlockDeviceErrorsName.c.obj
+[387/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogFileErrorsName.c.obj
+[388/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogMutexErrorsName.c.obj
+[389/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNorFlashBlockDeviceErrorsName.c.obj
+[390/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogResolverErrorsName.c.obj
+[391/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSharedScratchErrorsName.c.obj
+[392/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogPassthroughBufferErrorsName.c.obj
+[393/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogOriginSdErrorsName.c.obj
+[394/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogSwitchingSenderErrorsName.c.obj
+[395/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTlsCredentialsErrorsName.c.obj
+[396/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStreamSenderErrorsName.c.obj
+[397/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTimeQualitySdErrorsName.c.obj
+[398/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTcpStreamErrorsName.c.obj
+[399/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogUdpSenderErrorsName.c.obj
+[400/588] Building C object zephyr/drivers/gpio/CMakeFiles/drivers__gpio.dir/gpio_handlers.c.obj
+[401/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogTlsStreamErrorsName.c.obj
+[402/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullDatagram.c.obj
+[403/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStreamSenderStatic.c.obj
+[404/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogAtomicCounter.c.obj
+[405/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogNullAtomicCounter.c.obj
+[406/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogUdpSenderStatic.c.obj
+[407/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogUdpSender.c.obj
+[408/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Core/Source/SolidSyslogStreamSender.c.obj
+[409/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAesGcmPolicyStatic.c.obj
+[410/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAesGcmPolicy.c.obj
+[411/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAddress.c.obj
+[412/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAddressStatic.c.obj
+[413/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAtomicCounter.c.obj
+[414/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrAtomicCounterStatic.c.obj
+[415/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrChannel.c.obj
+[416/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrChannelStatic.c.obj
+[417/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrDatagramStatic.c.obj
+[418/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrClock.c.obj
+[419/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrHmacSha256Policy.c.obj
+[420/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrHostname.c.obj
+[421/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrHmacSha256PolicyStatic.c.obj
+[422/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrChannelUserMode.c.obj
+[423/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerCapture_Always.c.obj
+[424/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrDatagram.c.obj
+[425/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerCapture_Asked.c.obj
+[426/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerChannel_None.c.obj
+[427/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerErrorHandler_Application.c.obj
+[428/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerErrorsName.c.obj
+[429/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLogger.c.obj
+[430/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerErrorHandler_None.c.obj
+[431/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerOrigin_None.c.obj
+[432/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerScratch_Shared.c.obj
+[433/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerOrigin.c.obj
+[434/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerScratch_Stack.c.obj
+[435/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStore.c.obj
+[436/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStoreDevice_Files.c.obj
+[437/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStorePolicy_AesGcm.c.obj
+[438/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStorePolicy_HmacSha256.c.obj
+[439/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStorePolicy_None.c.obj
+[440/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStoreReadiness_Asked.c.obj
+[441/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStoreReadiness_Always.c.obj
+[442/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerChannel.c.obj
+[443/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStructuredData_Asked.c.obj
+[444/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStructuredData_None.c.obj
+[445/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStore_None.c.obj
+[446/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerStoreDevice_Flash.c.obj
+[447/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTcp.c.obj
+[448/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTcp_None.c.obj
+[449/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerThread_None.c.obj
+[450/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTimeQuality_None.c.obj
+[451/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTls_None.c.obj
+[452/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTimeQuality.c.obj
+[453/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerUdp.c.obj
+[454/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerTls.c.obj
+[455/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerUdp_None.c.obj
+[456/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrNorFlashErrorsName.c.obj
+[457/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrNorFlash.c.obj
+[458/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerThread.c.obj
+[459/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrNorFlashReadback_Assumed.c.obj
+[460/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrMutexStatic.c.obj
+[461/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrNorFlashReadback_Reported.c.obj
+[462/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrMutex.c.obj
+[463/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrResolverStatic.c.obj
+[464/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrSignalBufferErrorsName.c.obj
+[465/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrNorFlashStatic.c.obj
+[466/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrLoggerErrorHandler_Log.c.obj
+[467/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrStreamStatic.c.obj
+[468/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrTlsPeerInspection_Callback.c.obj
+[469/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrResolver.c.obj
+[470/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrSignalBuffer.c.obj
+[471/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrTlsPeerInspection_None.c.obj
+[472/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrSignalBufferStatic.c.obj
+[473/588] Linking C static library modules/mbedtls/mbedtls/library/libmbedx509.a
+[474/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/debug.c.obj
+[475/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/mps_trace.c.obj
+[476/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/net_sockets.c.obj
+[477/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrStream.c.obj
+[478/588] Building C object modules/solid-syslog/CMakeFiles/solidsyslog.dir/sweep/modules/lib/solid-syslog/Platform/Zephyr/Source/SolidSyslogZephyrSysUpTime.c.obj
+[479/588] Building C object modules/mbedtls/CMakeFiles/modules__mbedtls.dir/zephyr_entropy.c.obj
+[480/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/mps_reader.c.obj
+[481/588] Building C object modules/mbedtls/CMakeFiles/modules__mbedtls.dir/zephyr_init.c.obj
+[482/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_ciphersuites.c.obj
+[483/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_cache.c.obj
+[484/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_debug_helpers_generated.c.obj
+[485/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_cookie.c.obj
+[486/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_ticket.c.obj
+[487/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_client.c.obj
+[488/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls12_client.c.obj
+[489/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_msg.c.obj
+[490/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls13_server.c.obj
+[491/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls13_keys.c.obj
+[492/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls12_server.c.obj
+[493/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/version.c.obj
+[494/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/timing.c.obj
+[495/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/version_features.c.obj
+[496/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls13_generic.c.obj
+[497/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls13_client.c.obj
+[498/588] Building C object modules/mbedtls/mbedtls/library/CMakeFiles/mbedtls.dir/ssl_tls.c.obj
+[499/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/main_weak.c.obj
+[500/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/busy_wait.c.obj
+[501/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/kheap.c.obj
+[502/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/init.c.obj
+[503/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/version.c.obj
+[504/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/device.c.obj
+[505/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/float.c.obj
+[506/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/mem_slab.c.obj
+[507/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/idle.c.obj
+[508/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/fatal.c.obj
+[509/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/mailbox.c.obj
+[510/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/system_work_q.c.obj
+[511/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/sem.c.obj
+[512/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/stack.c.obj
+[513/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/queue.c.obj
+[514/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/condvar.c.obj
+[515/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/mutex.c.obj
+[516/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/work.c.obj
+[517/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/msg_q.c.obj
+[518/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/sleep.c.obj
+[519/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/sched.c.obj
+[520/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/timeslicing.c.obj
+[521/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/scheduler.c.obj
+[522/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/timeout.c.obj
+[523/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/mempool.c.obj
+[524/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/pipe.c.obj
+[525/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/thread.c.obj
+[526/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/timer.c.obj
+[527/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/userspace/futex.c.obj
+[528/588] Linking C static library app/libapp.a
+[529/588] Linking C static library zephyr/libzephyr.a
+[530/588] Linking C static library zephyr/arch/common/libarch__common.a
+[531/588] Linking C static library zephyr/arch/arch/arm/core/libarch__arm__core.a
+[532/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/poll.c.obj
+[533/588] Linking C static library zephyr/arch/arch/arm/core/mpu/libarch__arm__core__mpu.a
+[534/588] Linking C static library zephyr/arch/arch/arm/core/cortex_m/libarch__arm__core__cortex_m.a
+[535/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/userspace/userspace_handler.c.obj
+[536/588] Linking C static library zephyr/lib/libc/picolibc/liblib__libc__picolibc.a
+[537/588] Linking C static library zephyr/lib/libc/common/liblib__libc__common.a
+[538/588] Linking C static library zephyr/lib/net_buf/liblib__net_buf.a
+[539/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/dynamic_disabled.c.obj
+[540/588] Linking C static library zephyr/lib/os/zvfs/liblib__os__zvfs.a
+[541/588] Linking C static library zephyr/subsys/portability/posix/c_lib_ext/libsubsys__portability__posix__c_lib_ext.a
+[542/588] Linking C static library zephyr/subsys/random/libsubsys__random.a
+[543/588] Linking C static library zephyr/subsys/crc/libsubsys__crc.a
+[544/588] Linking C static library zephyr/subsys/net/l2/ethernet/libsubsys__net__l2__ethernet.a
+[545/588] Linking C static library zephyr/subsys/net/lib/config/libsubsys__net__lib__config.a
+[546/588] Linking C static library zephyr/subsys/net/libsubsys__net.a
+[547/588] Linking C static library zephyr/subsys/net/ip/libsubsys__net__ip.a
+[548/588] Linking C static library zephyr/subsys/net/lib/dns/libsubsys__net__lib__dns.a
+[549/588] Linking C static library zephyr/subsys/net/lib/http/libsubsys__net__lib__http.a
+[550/588] Linking C static library zephyr/subsys/secure_storage/libsubsys__secure_storage.a
+[551/588] Linking C static library zephyr/drivers/console/libdrivers__console.a
+[552/588] Linking C static library zephyr/drivers/entropy/libdrivers__entropy.a
+[553/588] Linking C static library zephyr/drivers/hwinfo/libdrivers__hwinfo.a
+[554/588] Linking C static library zephyr/drivers/gpio/libdrivers__gpio.a
+[555/588] Linking C static library zephyr/drivers/flash/libdrivers__flash.a
+[556/588] Linking C static library zephyr/drivers/pinctrl/libdrivers__pinctrl.a
+[557/588] Linking C static library zephyr/drivers/timer/libdrivers__timer.a
+[558/588] Linking C static library zephyr/drivers/ethernet/libdrivers__ethernet.a
+[559/588] Linking C static library zephyr/drivers/serial/libdrivers__serial.a
+[560/588] Linking C static library modules/mbedtls/libmodules__mbedtls.a
+[561/588] Linking C static library modules/mbedtls/mbedtls/library/libmbedtls.a
+[562/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/userspace/mem_domain.c.obj
+[563/588] Linking C static library modules/solid-syslog/libsolidsyslog.a
+[564/588] Building C object zephyr/kernel/CMakeFiles/kernel.dir/userspace/userspace.c.obj
+[565/588] Linking C static library zephyr/kernel/libkernel.a
+[566/588] Generating app_smem_unaligned linker section
+[567/588] Generating linker_zephyr_pre0.cmd
+[568/588] Building C object zephyr/CMakeFiles/zephyr_pre0.dir/misc/empty_file.c.obj
+[569/588] Linking C executable zephyr/zephyr_pre0.elf
+[570/588] Generating app_smem_aligned linker section
+[571/588] Generating kobject_prebuilt_hash.gperf
+[572/588] Generating kobject_prebuilt_hash_preprocessed.c
+[573/588] Generating kobject_prebuilt_hash.c
+[574/588] Building C object zephyr/CMakeFiles/kobj_prebuilt_hash_output_lib.dir/kobject_prebuilt_hash.c.obj
+[575/588] Generating include/generated/zephyr/linker-kobject-prebuilt-data.h
+[576/588] Generating linker_zephyr_pre1.cmd
+[577/588] Building C object zephyr/CMakeFiles/zephyr_pre1.dir/misc/empty_file.c.obj
+[578/588] Linking C executable zephyr/zephyr_pre1.elf
+[579/588] Generating linker.cmd
+[580/588] Generating kobject_hash.gperf
+[581/588] Generating kobject_hash_preprocessed.c
+[582/588] Generating kobject_hash.c
+[583/588] Building C object zephyr/CMakeFiles/kobj_hash_output_lib.dir/kobject_hash.c.obj
+[584/588] Generating kobject_hash_renamed.o
+[585/588] Generating isr_tables.c, isr_tables_vt.ld, isr_tables_swi.ld
+[586/588] Building C object zephyr/CMakeFiles/zephyr_final.dir/misc/empty_file.c.obj
+[587/588] Building C object zephyr/CMakeFiles/zephyr_final.dir/isr_tables.c.obj
+[588/588] Linking C executable zephyr/zephyr.elf
+Memory region         Used Size  Region Size  %age Used
+           FLASH:      332192 B         4 MB      7.92%
+             RAM:        266 KB         4 MB      6.49%
+        IDT_LIST:           0 B        32 KB      0.00%
+Generating files from /sweep/build/zephyr/zephyr.elf for board: mps2/an385
+--- start 1
+PASS  the console shows that no collector answered
+PASS  the device knows the time of day
+PASS  the page names the device
+PASS  the page shows the version app/VERSION states
+PASS  the page offers the login form
+PASS  a wrong password is refused
+PASS  the right password is answered with a session cookie
+PASS  and sends the browser back to the page
+PASS  the page fetched with the cookie is signed in
+PASS  a cookie the device did not sign is not a session
+PASS  a setting sent without a session is refused, and changes nothing
+PASS  a setting sent with the session is changed
+PASS  and the page shows what was typed as text
+PASS  a setting too long to take is refused, and changes nothing
+PASS  a form with a zero byte in it is refused, and changes nothing
+PASS  restoring the settings without a session is refused
+PASS  restoring the settings returns them to the build's values
+PASS  signing out without a session ends nobody's
+PASS  signing out tells the browser to drop the cookie
+PASS  and the session it ended is not signed in
+PASS  a login after signing out is answered with a session cookie
+PASS  the location is left changed, for a restart to keep
+PASS  three browsers arriving at once each get the page
+PASS  the collector received: started on mps2/an385: start 1, reset cause: not known
+PASS  the collector received: login refused: user admin from 10.0.2.2:58410
+PASS  the collector received: login accepted: user admin from 10.0.2.2:58416
+PASS  the collector received: setting changed by admin from 10.0.2.2:58474: location "not set" to "Plant room 2 <west> & 'up'"
+PASS  the collector received: setting changed by admin from 10.0.2.2:58542: location "Plant room 2 <west> & 'up'" to "not set"
+PASS  the collector received: logout from 10.0.2.2:58568
+PASS  the collector received: login accepted: user admin from 10.0.2.2:58592
+PASS  the collector received: setting changed by admin from 10.0.2.2:58594: location "not set" to "Kept through a restart"
+PASS  the records carry the version app/VERSION states
+-- west build: running target run
+[0/1] To exit from QEMU enter: 'CTRL+a, x'[QEMU] CPU: cortex-m3
+*** Booting Zephyr OS build 4e66dbffab0d ***
+WARNING: Using an insecure PSA ITS encryption key provider.
+started on mps2/an385: start 1, reset cause: not known
+made the session key
+https server started on port 443
+[00:00:02.370,000] [1;33m<wrn> secure_storage: Using an insecure PSA ITS encryption key provider.[0m
+[00:00:02.380,000] [0m<inf> fs_zms: 16 Sectors of 4096 bytes[0m
+[00:00:02.380,000] [0m<inf> fs_zms: alloc wra: 0, fc0[0m
+[00:00:02.380,000] [0m<inf> fs_zms: data wra: 0, 0[0m
+[00:00:02.410,000] [1;33m<wrn> solidsyslog: ZephyrStream: STREAM_CONNECT_FAILED (769) CONNECT_REFUSED (6), native 111[0m
+[00:00:02.410,000] [1;33m<wrn> solidsyslog: StreamSender: SENDER_DELIVERY_FAILED (257) DELIVERY_FAILED (6)[0m
+login refused: user admin from 10.0.2.2:58410
+login accepted: user admin from 10.0.2.2:58416
+setting changed by admin from 10.0.2.2:58474: location "not set" to "Plant room 2 <west> & 'up'"
+[00:00:04.350,000] [0m<inf> solidsyslog: StreamSender: SENDER_DELIVERY_RESTORED (258) DELIVERY_RESTORED (7)[0m
+setting changed by admin from 10.0.2.2:58542: location "Plant room 2 <west> & 'up'" to "not set"
+logout from 10.0.2.2:58568
+login accepted: user admin from 10.0.2.2:58592
+setting changed by admin from 10.0.2.2:58594: location "not set" to "Kept through a restart"
+qemu-system-arm: terminating on signal 15 from pid 14084 (python3)
+
+--- start 2
+PASS  the device knows the time of day
+PASS  three browsers arriving at once each get the page
+PASS  the page fetched with the kept cookie is signed in
+PASS  the location changed before the restart was kept
+PASS  restoring the settings returns them to the build's values
+PASS  the collector received: started on mps2/an385: start 2, reset cause: not known
+PASS  the collector received: setting changed by admin from 10.0.2.2:58690: location "Kept through a restart" to "not set"
+PASS  the records carry the version app/VERSION states
+-- west build: running target run
+[0/1] To exit from QEMU enter: 'CTRL+a, x'[QEMU] CPU: cortex-m3
+*** Booting Zephyr OS build 4e66dbffab0d ***
+WARNING: Using an insecure PSA ITS encryption key provider.
+started on mps2/an385: start 2, reset cause: not known
+https server started on port 443
+[00:00:02.360,000] [1;33m<wrn> secure_storage: Using an insecure PSA ITS encryption key provider.[0m
+[00:00:02.370,000] [0m<inf> fs_zms: 16 Sectors of 4096 bytes[0m
+[00:00:02.370,000] [0m<inf> fs_zms: alloc wra: 0, df0[0m
+[00:00:02.370,000] [0m<inf> fs_zms: data wra: 0, 14e[0m
+setting changed by admin from 10.0.2.2:58690: location "Kept through a restart" to "not set"
+qemu-system-arm: terminating on signal 15 from pid 14084 (python3)
+
+
+>>> the hardening report
+-- west build: running target hardenconfig
+[0/1] cd /sweep/build/zephyr/kconfig && /usr/bin/cmake -E env ZEPHYR_BASE=/sweep/zephyr PYTHON_EXECUTABLE=/opt/zephyr-venv/bin/python3 srctree=/sweep/zephyr ZEPHYR_SOLID_SYSLOG_MODULE_DIR=/sweep/modules/lib/solid-syslog ZEPHYR_CMSIS_MODULE_DIR=/sweep/modules/hal/cmsis ZEPHYR_CMSIS_6_MODULE_DIR=/sweep/modules/hal/cmsis_6 ZEPHYR_HAL_STM32_MODULE_DIR=/sweep/modules/hal/stm32 ZEPHYR_MBEDTLS_MODULE_DIR=/sweep/modules/crypto/mbedtls ZEPHYR_TF_PSA_CRYPTO_MODULE_DIR=/sweep/modules/crypto/tf-psa-crypto KERNELVERSION=0x4050100 APPVERSION=1.0.0 APP_VERSION_EXTENDED_STRING=1.0.0+0 APP_VERSION_TWEAK_STRING=1.0.0+0 APP_DIR=/sweep/solid-syslog-example-zephyr/app CONFIG_=CONFIG_ KCONFIG_CONFIG=/sweep/build/zephyr/.config KCONFIG_BOARD_DIR=/sweep/build/Kconfig/boards BOARD=mps2 BOARD_REVISION= BOARD_QUALIFIERS=an385 HWM_SCHEME=v2 KCONFIG_BINARY_DIR=/sweep/build/Kconfig APPLICATION_SOURCE_DIR=/sweep/solid-syslog-example-zephyr/app ZEPHYR_TOOLCHAIN_VARIANT=zephyr TOOLCHAIN_VARIANT_COMPILER=gnu TOOLCHAIN_KCONFIG_DIR=/opt/zephyr-sdk/cmake/zephyr TOOLCHAIN_HAS_NEWLIB=n TOOLCHAIN_HAS_PICOLIBC=y TOOLCHAIN_HAS_GLIBCXX=y TOOLCHAIN_HAS_LIBCXX=n EDT_PICKLE=/sweep/build/zephyr/edt.pickle ZEPHYR_CMSIS_KCONFIG=/sweep/zephyr/modules/cmsis/Kconfig ZEPHYR_CMSIS_6_KCONFIG=/sweep/zephyr/modules/cmsis_6/Kconfig ZEPHYR_MBEDTLS_KCONFIG=/sweep/zephyr/modules/mbedtls/Kconfig ARCH=* ARCH_DIR=/sweep/zephyr/arch HARDENCONFIG_PROFILE= HARDENCONFIG_EXTRA_SOURCES= HARDENCONFIG_JSON= HARDENCONFIG_SHOW_ALL= HARDENCONFIG_STRICT= SHIELD_AS_LIST='' DTS_POST_CPP=/sweep/build/zephyr/zephyr.dts.pre DTS_ROOT_BINDINGS=/sweep/zephyr/dts/bindings /opt/zephyr-venv/bin/python3 /sweep/zephyr/scripts/kconfig/hardenconfig.py /sweep/solid-syslog-example-zephyr/app/Kconfig
+Hardening report for profile: strict
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| Name                                                                 | Current   | Recommended   | Check result   | Rationale                                          |
++======================================================================+===========+===============+================+====================================================+
+| CONFIG_BUILD_OUTPUT_STRIPPED                                         | n         | y             | FAIL           | Produces a stripped copy of the ELF next to the    |
+|                                                                      |           |               |                | unstripped one, so a product that distributes or   |
+|                                                                      |           |               |                | flashes the ELF itself ships no symbol names or    |
+|                                                                      |           |               |                | debug information for an attacker to work from.    |
+|                                                                      |           |               |                | Both files are built; deploying the stripped one   |
+|                                                                      |           |               |                | remains the user's responsibility.                 |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_FAULT_DUMP                                                    | 2         | 0             | FAIL           | Prints registers and fault state to the console    |
+|                                                                      |           |               |                | when a fatal error occurs, exposing internal state |
+|                                                                      |           |               |                | to anyone with console access; level 0 suppresses  |
+|                                                                      |           |               |                | the dump entirely.                                 |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_EXCEPTION_DEBUG                                               | y         | n             | FAIL           | Prints detailed fault information (register        |
+|                                                                      |           |               |                | contents, fault addresses) on exceptions, handing  |
+|                                                                      |           |               |                | an attacker feedback for developing memory-        |
+|                                                                      |           |               |                | corruption exploits.                               |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_HW_STACK_PROTECTION                                           | n         | y             | FAIL           | Turns on whatever stack-overflow detection the     |
+|                                                                      |           |               |                | hardware offers, an MPU guard region or the stack  |
+|                                                                      |           |               |                | pointer limit registers on cores that have them,   |
+|                                                                      |           |               |                | so an overflow traps as it happens rather than     |
+|                                                                      |           |               |                | running on past the end of the stack.              |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_BOUNDS_CHECK_BYPASS_MITIGATION                                | n         | y             | FAIL           | Inserts speculation barriers after bounds checks   |
+|                                                                      |           |               |                | on array indexes passed in from user mode,         |
+|                                                                      |           |               |                | mitigating Spectre V1 style bounds check bypass    |
+|                                                                      |           |               |                | attacks.                                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_STACK_POINTER_RANDOM                                          | 0         | >=100         | FAIL           | Randomizing each thread's initial stack pointer    |
+|                                                                      |           |               |                | makes stack addresses unpredictable, raising the   |
+|                                                                      |           |               |                | cost of stack-smashing and return-oriented-        |
+|                                                                      |           |               |                | programming attacks. The offset is taken out of    |
+|                                                                      |           |               |                | the thread's own stack, which is what keeps the    |
+|                                                                      |           |               |                | recommended value small.                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_THREAD_NAME                                                   | y         | n             | FAIL           | Stores human-readable thread names in RAM,         |
+|                                                                      |           |               |                | labeling kernel structures for anyone able to read |
+|                                                                      |           |               |                | memory or logs.                                    |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_BOOT_BANNER                                                   | y         | n             | FAIL           | The boot banner prints the exact Zephyr version to |
+|                                                                      |           |               |                | the console, letting anyone with console access    |
+|                                                                      |           |               |                | fingerprint the firmware and match it against      |
+|                                                                      |           |               |                | known vulnerabilities for that release.            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_MBEDTLS_SSL_EXTENDED_MASTER_SECRET                            | n         | y             | FAIL           | The Extended Master Secret extension (RFC 7627)    |
+|                                                                      |           |               |                | binds the TLS 1.2 master secret to the handshake   |
+|                                                                      |           |               |                | transcript, preventing a man-in-the-middle from    |
+|                                                                      |           |               |                | giving two connections the same secrets to mount a |
+|                                                                      |           |               |                | triple-handshake attack.                           |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_EARLY_CONSOLE                                                 | y         | n             | FAIL           | Routes diagnostic output to the console from the   |
+|                                                                      |           |               |                | earliest boot stages, exposing boot-time internals |
+|                                                                      |           |               |                | to anyone watching the port.                       |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_OVERRIDE_FRAME_POINTER_DEFAULT                                | n         | y             | FAIL           | Makes frame pointer usage an explicit build        |
+|                                                                      |           |               |                | decision instead of inheriting whatever the        |
+|                                                                      |           |               |                | compiler's optimization level picks, keeping the   |
+|                                                                      |           |               |                | stack layout of release builds deterministic and   |
+|                                                                      |           |               |                | reviewable.                                        |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_PRINTK                                                        | y         | n             | FAIL           | printk output goes straight to the console;        |
+|                                                                      |           |               |                | leaving it enabled in production leaks whatever    |
+|                                                                      |           |               |                | diagnostic messages remain in the code.            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_LOG                                                           | y         | n             | FAIL           | The logging subsystem discloses internal operation |
+|                                                                      |           |               |                | and any data that subsystems choose to log. On a   |
+|                                                                      |           |               |                | production device its output is available to       |
+|                                                                      |           |               |                | whoever holds the port.                            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_TEST_RANDOM_GENERATOR                                         | y         | n             | FAIL           | Allows non-random number generators to back the    |
+|                                                                      |           |               |                | system RNG. Values produced this way are           |
+|                                                                      |           |               |                | predictable and must never seed security           |
+|                                                                      |           |               |                | functions.                                         |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_STATS                                                         | y         | n             | FAIL           | Statistics collection exposes counters about       |
+|                                                                      |           |               |                | internal operation that profile device behavior    |
+|                                                                      |           |               |                | and support reconnaissance.                        |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_ZVFS                                                          | y         | n             | FAIL           | Selects EXPERIMENTAL: the implementation is at an  |
+|                                                                      |           |               |                | experimental stage.                                |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_HTTP_SERVER                                                   | y         | n             | FAIL           | Selects EXPERIMENTAL: the implementation is at an  |
+|                                                                      |           |               |                | experimental stage.                                |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+| CONFIG_SECURE_STORAGE_ITS_TRANSFORM_AEAD_KEY_PROVIDER_ENTRY_UID_HASH | y         | n             | FAIL           | Selects NOT_SECURE: the feature is inherently not  |
+|                                                                      |           |               |                | secure.                                            |
++----------------------------------------------------------------------+-----------+---------------+----------------+----------------------------------------------------+
+18 option(s) deviate from the hardening recommendations.
+
+
+>>> the resolved manifest
+manifest:
+  group-filter:
+  - -babblesim
+  - -optional
+  - -testing
+  projects:
+  - name: zephyr
+    url: https://github.com/zephyrproject-rtos/zephyr
+    revision: 4e66dbffab0d56bca34990519c5d1cdcc98dcf36
+    west-commands: scripts/west-commands.yml
+  - name: solid-syslog
+    url: https://github.com/cososo-ltd/solid-syslog
+    revision: 48b0c08aff4fda3be7ed1e44b54cc002d03b8f3d
+    path: modules/lib/solid-syslog
+  - name: cmsis
+    url: https://github.com/zephyrproject-rtos/cmsis
+    revision: 512cc7e895e8491696b61f7ba8066b4a182569b8
+    path: modules/hal/cmsis
+    groups:
+    - hal
+  - name: cmsis_6
+    url: https://github.com/zephyrproject-rtos/CMSIS_6
+    revision: 1c1840af7a7e757d6e2fec3ddb0e5ce0dfcc93c8
+    path: modules/hal/cmsis_6
+    groups:
+    - hal
+  - name: hal_stm32
+    url: https://github.com/zephyrproject-rtos/hal_stm32
+    revision: c9550199186236d610092f4005f8c9bae2a6bfcf
+    path: modules/hal/stm32
+    groups:
+    - hal
+  - name: mbedtls
+    url: https://github.com/zephyrproject-rtos/mbedtls
+    revision: c43f34b93797e81fd0257c30004dcd0ae332ae51
+    path: modules/crypto/mbedtls
+    groups:
+    - crypto
+  - name: tf-psa-crypto
+    url: https://github.com/zephyrproject-rtos/tf-psa-crypto
+    revision: 765af96a20a2b408474dcd950372ba9af4d26b62
+    path: modules/crypto/tf-psa-crypto
+    groups:
+    - crypto
+  self:
+    path: solid-syslog-example-zephyr
