@@ -14,6 +14,7 @@ application is on the release branches, and each one's README says how to build 
 | Branch | SolidSyslog | Pinned at | Zephyr |
 |---|---|---|---|
 | [`release/0.6.0`](https://github.com/cososo-ltd/solid-syslog-example-zephyr/tree/release/0.6.0) | 0.6.0 | `9d2b23c` (`v0.6.0`) | 4.5.1 |
+| [`release/0.7.0`](https://github.com/cososo-ltd/solid-syslog-example-zephyr/tree/release/0.7.0) | 0.7.0 | `48b0c08` (`v0.7.0`) | 4.5.1 |
 
 A release branch pins SolidSyslog at the commit its `v<version>` tag names, and Zephyr at
 the release SolidSyslog's own CI built its Zephyr targets against at that tag. Both are in
